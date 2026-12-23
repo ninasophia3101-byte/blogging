@@ -1,0 +1,25 @@
+{
+  "name": "smartstore-reviews",
+  "version": "1.0.0",
+  "description": "SmartStore Reviews — Affiliate Store Review & Buying Guide Blogging Platform with hidden PIN-protected Admin Dashboard",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "build:admin": "vite build --config admin-ui/vite.config.js",
+    "dev:admin": "vite --config admin-ui/vite.config.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^5.1.0",
+    "marked": "^15.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vite": "^6.1.0"
+  }
+}

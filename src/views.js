@@ -1,0 +1,772 @@
+import { escapeHtml, sanitizeUrl, renderArticleContent } from './renderer.js';
+import { safeJsonParse } from './db.js';
+
+function safeColor(color, fallback = '#0d2440') {
+  const c = String(color || '').trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : fallback;
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  } catch {
+    return '';
+  }
+}
+
+function typeLabel(type) {
+  switch (type) {
+    case 'review': return 'Store Review';
+    case 'comparison': return 'Comparison';
+    case 'guide': return 'Buying Guide';
+    case 'blog': return 'Blog Article';
+    default: return 'Article';
+  }
+}
+
+export function renderArticleCard(article) {
+  const bannerColor = safeColor(article.card_color || article.store_color, '#0d6553');
+  const label = article.card_label || article.store_name || typeLabel(article.type);
+  const hasImg = Boolean(article.featured_image);
+  const bannerStyle = hasImg
+    ? `style="--card-bg: ${bannerColor}; background-image: url('${escapeHtml(sanitizeUrl(article.featured_image))}')"`
+    : `style="--card-bg: ${bannerColor}"`;
+
+  const ratingHtml = article.rating
+    ? `<span class="card-rating-pill">&#9733; ${Number(article.rating).toFixed(1)}</span>`
+    : '';
+
+  const readTimeText = `${Number(article.read_time || 5)} min read`;
+  const ctaCue = article.type === 'comparison'
+    ? 'Compare side by side &rarr;'
+    : article.type === 'guide'
+      ? 'Read guide &rarr;'
+      : 'Read review &rarr;';
+
+  return `
+    <a class="article-card" href="/article/${encodeURIComponent(article.slug)}">
+      <div class="card-banner ${hasImg ? 'has-image' : ''}" ${bannerStyle}>
+        <span class="card-banner-label">${escapeHtml(label)}</span>
+        ${ratingHtml}
+      </div>
+      <div class="card-body">
+        <h3 class="card-title">${escapeHtml(article.title)}</h3>
+        <p class="card-excerpt">${escapeHtml(article.excerpt)}</p>
+        <div class="card-meta-row">
+          <span>${escapeHtml(readTimeText)}</span>
+          <span class="card-read-arrow">${ctaCue}</span>
+        </div>
+      </div>
+    </a>
+  `;
+}
+
+export function renderLayout({
+  site,
+  navItems,
+  footerLinks,
+  activePath = '/',
+  searchQuery = '',
+  pageTitle = '',
+  metaDescription = '',
+  bodyHtml = ''
+}) {
+  const title = pageTitle
+    ? `${pageTitle} — ${site.defaultMetaTitleSuffix || site.siteName}`
+    : `${site.siteName} — ${site.heroHeadline || 'Reviews & Buying Guides'}`;
+
+  const description = metaDescription || site.defaultMetaDescription || site.tagline || '';
+
+  const visibleNav = (navItems || [])
+    .filter((n) => n.visible !== false)
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+  const visibleFooter = (footerLinks || [])
+    .filter((f) => f.visible !== false)
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+  const disclosureHtml = site.disclosureEnabled
+    ? `
+      <div class="disclosure-bar" style="--disclosure-bg: ${safeColor(site.disclosureBg, '#050912')}; --disclosure-color: ${safeColor(site.disclosureTextColor, '#94a3b8')}">
+        <div class="container">
+          <p><span class="disclosure-dot" aria-hidden="true"></span><span>${escapeHtml(site.disclosureText)}</span></p>
+        </div>
+      </div>
+    `
+    : '';
+
+  const searchHtml = site.searchEnabled
+    ? `
+      <div class="header-search-row">
+        <form class="search-form" action="/search" method="GET" role="search">
+          <input
+            class="search-input"
+            type="search"
+            name="q"
+            value="${escapeHtml(searchQuery)}"
+            placeholder="${escapeHtml(site.searchPlaceholder || 'Search articles')}"
+            aria-label="${escapeHtml(site.searchPlaceholder || 'Search articles')}"
+          />
+          <button class="search-submit-btn" type="submit" aria-label="Search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+          </button>
+        </form>
+        <div class="header-trust-pills" aria-hidden="true">
+          <span class="trust-chip">Independent US Store Audits</span>
+          <span class="trust-chip">Verified Return &amp; Shipping Data</span>
+        </div>
+      </div>
+    `
+    : '';
+
+  const navLinksHtml = visibleNav
+    .map((item) => {
+      const url = sanitizeUrl(item.url, '/');
+      const isActive = url === '/'
+        ? activePath === '/'
+        : activePath === url || activePath.startsWith(`${url}/`);
+      return `<a class="nav-link ${isActive ? 'active' : ''}" href="${escapeHtml(url)}">${escapeHtml(item.label)}</a>`;
+    })
+    .join('');
+
+  const footerLinksHtml = visibleFooter
+    .map((item) => `<a href="${escapeHtml(sanitizeUrl(item.url, '/'))}">${escapeHtml(item.label)}</a>`)
+    .join('');
+
+  const brandPrimary = site.brandPrimary ?? 'SmartStore';
+  const brandSecondary = site.brandSecondary ?? 'Reviews';
+
+  const pageBg = safeColor(site.pageBg, '#090e1a');
+  const cardBg = safeColor(site.cardBg, '#111a2e');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>:root { --bg-page: ${pageBg}; --bg-card: ${cardBg}; }</style>
+  ${site.customHeadHtml || ''}
+</head>
+<body>
+  ${disclosureHtml}
+
+  <header class="site-header">
+    <div class="container">
+      <div class="header-top">
+        <a class="brand-logo" href="/">
+          <strong>${escapeHtml(brandPrimary)}</strong>
+          ${brandSecondary ? `<span>${escapeHtml(brandSecondary)}</span>` : ''}
+        </a>
+        <nav class="main-nav" aria-label="Main Navigation">
+          ${navLinksHtml}
+        </nav>
+      </div>
+      ${searchHtml}
+    </div>
+  </header>
+
+  <main class="site-main">
+    <div class="container">
+      ${bodyHtml}
+    </div>
+  </main>
+
+  <footer class="site-footer" style="--footer-bg: ${safeColor(site.footerBg, '#050912')}">
+    <div class="container">
+      <div class="footer-brand">${escapeHtml(site.footerBrandName || site.siteName || 'Smart Store Reviews')}</div>
+      <div class="footer-links">
+        ${footerLinksHtml}
+      </div>
+      ${site.footerNotice ? `<p class="footer-notice">${escapeHtml(site.footerNotice)}</p>` : ''}
+    </div>
+  </footer>
+</body>
+</html>`;
+}
+
+export function renderHomePage({
+  site,
+  featuredArticle,
+  reviews,
+  guides,
+  comparisons,
+  blogs,
+  newsletterStatus = ''
+}) {
+  const heroBg = safeColor(site.heroBg, '#0f1c33');
+  const ctaBg = safeColor(site.heroCtaBg, '#f59e0b');
+  const ctaColor = safeColor(site.heroCtaColor, '#090e1a');
+  const featuredBg = safeColor(site.heroFeaturedBg, '#14223b');
+  const featuredAccent = safeColor(site.heroFeaturedAccentColor, '#f59e0b');
+
+  let featuredBoxHtml = '';
+  if (site.heroFeaturedEnabled && featuredArticle) {
+    const fTitle = site.heroFeaturedTitleOverride || featuredArticle.title;
+    const fExcerpt = site.heroFeaturedExcerptOverride || featuredArticle.excerpt;
+    featuredBoxHtml = `
+      <a class="featured-comparison-box" href="/article/${encodeURIComponent(featuredArticle.slug)}" style="--hero-featured-bg: ${featuredBg}; --featured-accent: ${featuredAccent}">
+        <div class="featured-eyebrow">${escapeHtml(site.heroFeaturedEyebrow || 'Featured comparison')}</div>
+        <h2 class="featured-title">${escapeHtml(fTitle)}</h2>
+        <p class="featured-excerpt">${escapeHtml(fExcerpt)}</p>
+        <span class="featured-cta-cue">Read full comparison &rarr;</span>
+      </a>
+    `;
+  }
+
+  const heroHtml = `
+    <section class="hero-card" style="--hero-bg: ${heroBg}">
+      <div class="hero-eyebrow">Smart Shopping Intelligence</div>
+      <h1 class="hero-title">${escapeHtml(site.heroHeadline || 'Shop with confidence.')}</h1>
+      <p class="hero-subtitle">${escapeHtml(site.heroSubtitle || '')}</p>
+      <div class="hero-actions">
+        ${site.heroCtaText ? `<a class="hero-cta-btn" href="${escapeHtml(sanitizeUrl(site.heroCtaUrl, '/reviews'))}" style="--hero-cta-bg: ${ctaBg}; --hero-cta-color: ${ctaColor}">${escapeHtml(site.heroCtaText)} &rarr;</a>` : ''}
+        <a class="hero-secondary-btn" href="/stores">Browse Store Directory</a>
+      </div>
+      ${featuredBoxHtml}
+    </section>
+  `;
+
+  const reviewsHtml = reviews.length
+    ? `
+      <section class="content-section">
+        <div class="section-header-row">
+          <h2 class="section-heading">${escapeHtml(site.latestReviewsTitle || 'Latest reviews')}</h2>
+          ${reviews.length >= 4 ? `<a class="section-view-all" href="/reviews">All reviews &rarr;</a>` : ''}
+        </div>
+        <div class="card-grid">
+          ${reviews.map(renderArticleCard).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
+  const guidesHtml = guides.length
+    ? `
+      <section class="content-section">
+        <div class="section-header-row">
+          <h2 class="section-heading">${escapeHtml(site.buyingGuidesTitle || 'Buying guides')}</h2>
+          ${guides.length >= 3 ? `<a class="section-view-all" href="/guides">All guides &rarr;</a>` : ''}
+        </div>
+        <div class="card-grid">
+          ${guides.map(renderArticleCard).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
+  const comparisonsHtml = site.showComparisonsSection && comparisons.length
+    ? `
+      <section class="content-section">
+        <div class="section-header-row">
+          <h2 class="section-heading">${escapeHtml(site.comparisonsSectionTitle || 'Store comparisons')}</h2>
+          <a class="section-view-all" href="/comparisons">All comparisons &rarr;</a>
+        </div>
+        <div class="card-grid">
+          ${comparisons.map(renderArticleCard).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
+  const blogsHtml = site.showBlogSection && blogs.length
+    ? `
+      <section class="content-section">
+        <div class="section-header-row">
+          <h2 class="section-heading">${escapeHtml(site.blogSectionTitle || 'Latest articles & deals')}</h2>
+          <a class="section-view-all" href="/blog">All articles &rarr;</a>
+        </div>
+        <div class="card-grid">
+          ${blogs.map(renderArticleCard).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
+  let newsletterHtml = '';
+  if (site.newsletterEnabled) {
+    const statusBanner = newsletterStatus === 'ok'
+      ? `<div class="alert-banner alert-success" style="width:100%;margin-bottom:0">Thanks for subscribing! We will only send genuinely useful updates.</div>`
+      : '';
+    newsletterHtml = `
+      <section class="newsletter-box">
+        <div>
+          <h3 class="newsletter-title">${escapeHtml(site.newsletterTitle || 'Get weekly store & deal alerts')}</h3>
+          <p class="newsletter-subtitle">${escapeHtml(site.newsletterSubtitle || '')}</p>
+        </div>
+        <form class="newsletter-form" action="/api/subscribe" method="POST">
+          <input type="email" name="email" required placeholder="Enter your email address" aria-label="Email address" />
+          <button type="submit">Subscribe</button>
+        </form>
+        ${statusBanner}
+      </section>
+    `;
+  }
+
+  const credibilityHtml = `
+    <section class="credibility-strip" aria-label="Editorial standards">
+      <div class="cred-item">
+        <strong>Real Price &amp; Fee Checks</strong>
+        <span>Every store review breaks down shipping minimums, membership math, and hidden fees.</span>
+      </div>
+      <div class="cred-item">
+        <strong>Return Policy Audits</strong>
+        <span>We verify return windows, category exceptions, and restocking penalties before you buy.</span>
+      </div>
+      <div class="cred-item">
+        <strong>Reader-First Transparency</strong>
+        <span>Clear affiliate disclosures and independent verdicts across every US retailer we cover.</span>
+      </div>
+    </section>
+  `;
+
+  return `${heroHtml}${reviewsHtml}${guidesHtml}${comparisonsHtml}${blogsHtml}${credibilityHtml}${newsletterHtml}`;
+}
+
+export function renderArchivePage({ title, subtitle, articles, stores = [], emptyText = 'No articles published yet.' }) {
+  const storesHtml = stores.length
+    ? `
+      <section class="content-section">
+        <div class="section-header-row">
+          <h2 class="section-heading">Reviewed stores</h2>
+        </div>
+        <div class="card-grid">
+          ${stores.map((s) => `
+            <a class="article-card" href="/store/${encodeURIComponent(s.slug)}">
+              <div class="card-banner" style="--card-bg: ${safeColor(s.color, '#112847')}">
+                <span class="card-banner-label">${escapeHtml(s.name)}</span>
+                <span class="card-rating-pill">${Number(s.rating || 4.5).toFixed(1)} / 5</span>
+              </div>
+              <div class="card-body">
+                <h3 class="card-title">${escapeHtml(s.name)} Store Profile &amp; Deals</h3>
+                <p class="card-excerpt">${escapeHtml(s.tagline || s.best_for)}</p>
+              </div>
+            </a>
+          `).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
+  const gridHtml = articles.length
+    ? `<div class="card-grid">${articles.map(renderArticleCard).join('')}</div>`
+    : `<div class="empty-state">${escapeHtml(emptyText)}</div>`;
+
+  return `
+    <section class="page-intro">
+      <div class="breadcrumb"><a href="/">Home</a><span>/</span><span>${escapeHtml(title)}</span></div>
+      <h1 class="page-title">${escapeHtml(title)}</h1>
+      ${subtitle ? `<p class="page-subtitle">${escapeHtml(subtitle)}</p>` : ''}
+    </section>
+    ${storesHtml}
+    <section class="content-section">
+      ${gridHtml}
+    </section>
+  `;
+}
+
+export function renderArticlePage({ article, store, secondaryStore, relatedArticles = [] }) {
+  const heroColor = safeColor(article.card_color || store?.color, '#0d2440');
+  const hasImg = Boolean(article.featured_image);
+  const heroStyle = hasImg
+    ? `style="--article-color: ${heroColor}; background-image: url('${escapeHtml(sanitizeUrl(article.featured_image))}')"`
+    : `style="--article-color: ${heroColor}"`;
+
+  const pros = safeJsonParse(article.pros, []);
+  const cons = safeJsonParse(article.cons, []);
+  const comparisonRows = safeJsonParse(article.comparison_rows, []);
+
+  const typeRouteMap = {
+    review: { label: 'Reviews', href: '/reviews' },
+    comparison: { label: 'Comparisons', href: '/comparisons' },
+    guide: { label: 'Guides', href: '/guides' },
+    blog: { label: 'Blog', href: '/blog' }
+  };
+  const catLink = typeRouteMap[article.type] || { label: 'Articles', href: '/' };
+
+  const verdictHtml = article.verdict
+    ? `
+      <div class="verdict-box">
+        <div class="verdict-label">Bottom-line verdict</div>
+        <p class="verdict-text">${escapeHtml(article.verdict)}</p>
+      </div>
+    `
+    : '';
+
+  const prosConsHtml = pros.length || cons.length
+    ? `
+      <div class="pros-cons-grid">
+        ${pros.length ? `
+          <div class="pros-card">
+            <h3>What we like</h3>
+            <ul>${pros.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>
+          </div>
+        ` : ''}
+        ${cons.length ? `
+          <div class="cons-card">
+            <h3>Things to watch out for</h3>
+            <ul>${cons.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>
+          </div>
+        ` : ''}
+      </div>
+    `
+    : '';
+
+  const storeAName = store?.name || 'Store A';
+  const storeBName = secondaryStore?.name || 'Store B';
+
+  const matrixHtml = comparisonRows.length
+    ? `
+      <div class="comparison-matrix-wrap">
+        <table class="comparison-matrix">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>${escapeHtml(storeAName)}</th>
+              <th>${escapeHtml(storeBName)}</th>
+              <th>Edge</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${comparisonRows.map((row) => `
+              <tr>
+                <td><strong>${escapeHtml(row.feature)}</strong></td>
+                <td>${escapeHtml(row.storeAValue)}</td>
+                <td>${escapeHtml(row.storeBValue)}</td>
+                <td>${row.winner ? `<span class="winner-pill">${escapeHtml(row.winner)}</span>` : '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `
+    : '';
+
+  let primaryStoreCtaHtml = '';
+  if (store && (store.affiliate_slug || store.affiliate_url)) {
+    const href = store.affiliate_slug
+      ? `/go/${encodeURIComponent(store.affiliate_slug)}?from=${encodeURIComponent(article.slug)}`
+      : sanitizeUrl(store.affiliate_url);
+    primaryStoreCtaHtml = `
+      <aside class="affiliate-cta-box" style="--cta-accent: ${safeColor(store.color, '#0d2440')}">
+        <div class="affiliate-cta-info">
+          ${store.promo_badge ? `<span class="cta-badge">${escapeHtml(store.promo_badge)}</span>` : ''}
+          <div class="affiliate-cta-title">${escapeHtml(store.name)} (${Number(store.rating || 4.5).toFixed(1)} / 5)</div>
+          <p class="affiliate-cta-desc">${escapeHtml(store.best_for || store.tagline)}</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <a class="nav-link" href="/store/${encodeURIComponent(store.slug)}" style="font-size:13.5px;">Full store profile</a>
+          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="nofollow sponsored noopener">
+            ${escapeHtml(store.cta_label || `Visit ${store.name}`)} &rarr;
+          </a>
+        </div>
+      </aside>
+    `;
+  }
+
+  const bodyContentHtml = renderArticleContent(article.content, article.slug);
+
+  const relatedHtml = relatedArticles.length
+    ? `
+      <section class="content-section" style="margin-top: 48px;">
+        <div class="section-header-row">
+          <h2 class="section-heading">Keep reading</h2>
+        </div>
+        <div class="card-grid">
+          ${relatedArticles.map(renderArticleCard).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
+  return `
+    <div class="breadcrumb">
+      <a href="/">Home</a>
+      <span>/</span>
+      <a href="${escapeHtml(catLink.href)}">${escapeHtml(catLink.label)}</a>
+      <span>/</span>
+      <span>${escapeHtml(article.title)}</span>
+    </div>
+
+    <article class="article-layout">
+      <header class="article-hero-banner ${hasImg ? 'has-image' : ''}" ${heroStyle}>
+        <div class="article-hero-inner">
+          <div class="article-badge-row">
+            <span class="article-type-pill">${escapeHtml(article.card_label || typeLabel(article.type))}</span>
+            ${article.rating ? `<span class="article-score-pill">Rating: ${Number(article.rating).toFixed(1)} / 5</span>` : ''}
+          </div>
+          <h1 class="article-detail-title">${escapeHtml(article.title)}</h1>
+          ${article.excerpt ? `<p class="article-detail-excerpt">${escapeHtml(article.excerpt)}</p>` : ''}
+          <div class="article-byline">
+            <span>By ${escapeHtml(article.author || 'SmartStore Editorial')}</span>
+            <span>&bull;</span>
+            <span>${Number(article.read_time || 5)} min read</span>
+            ${article.updated_at ? `<span>&bull;</span><span>Updated ${escapeHtml(formatDate(article.updated_at))}</span>` : ''}
+          </div>
+        </div>
+      </header>
+
+      <div class="article-body-wrap">
+        ${verdictHtml}
+        ${matrixHtml}
+        ${prosConsHtml}
+        ${primaryStoreCtaHtml}
+        <div class="prose">
+          ${bodyContentHtml}
+        </div>
+      </div>
+    </article>
+
+    ${relatedHtml}
+  `;
+}
+
+export function renderStoreDetailPage({ store, articles }) {
+  const heroColor = safeColor(store.color, '#112847');
+  const pros = safeJsonParse(store.pros, []);
+  const cons = safeJsonParse(store.cons, []);
+  const ctaHref = store.affiliate_slug
+    ? `/go/${encodeURIComponent(store.affiliate_slug)}?from=store-${encodeURIComponent(store.slug)}`
+    : sanitizeUrl(store.affiliate_url);
+
+  return `
+    <div class="breadcrumb">
+      <a href="/">Home</a>
+      <span>/</span>
+      <a href="/reviews">Stores &amp; Reviews</a>
+      <span>/</span>
+      <span>${escapeHtml(store.name)}</span>
+    </div>
+
+    <article class="article-layout">
+      <header class="article-hero-banner" style="--article-color: ${heroColor}">
+        <div class="article-hero-inner">
+          <div class="article-badge-row">
+            <span class="article-type-pill">Store Profile</span>
+            <span class="article-score-pill">Overall ${Number(store.rating || 4.5).toFixed(1)} / 5</span>
+            ${store.promo_badge ? `<span class="article-type-pill">${escapeHtml(store.promo_badge)}</span>` : ''}
+          </div>
+          <h1 class="article-detail-title">${escapeHtml(store.name)}</h1>
+          ${store.tagline ? `<p class="article-detail-excerpt">${escapeHtml(store.tagline)}</p>` : ''}
+          ${(store.affiliate_url || store.affiliate_slug) ? `
+            <a class="hero-cta-btn" href="${escapeHtml(ctaHref)}" target="_blank" rel="nofollow sponsored noopener">
+              ${escapeHtml(store.cta_label || `Shop at ${store.name}`)} &rarr;
+            </a>
+          ` : ''}
+        </div>
+      </header>
+
+      <div class="article-body-wrap">
+        <div class="store-metrics-grid">
+          <div class="metric-tile">
+            <div class="metric-label">Pricing</div>
+            <div class="metric-value">${Number(store.price_rating || 4.5).toFixed(1)} / 5</div>
+          </div>
+          <div class="metric-tile">
+            <div class="metric-label">Shipping</div>
+            <div class="metric-value">${Number(store.shipping_rating || 4.5).toFixed(1)} / 5</div>
+          </div>
+          <div class="metric-tile">
+            <div class="metric-label">Returns</div>
+            <div class="metric-value">${Number(store.returns_rating || 4.5).toFixed(1)} / 5</div>
+          </div>
+          <div class="metric-tile">
+            <div class="metric-label">Support</div>
+            <div class="metric-value">${Number(store.support_rating || 4.5).toFixed(1)} / 5</div>
+          </div>
+        </div>
+
+        ${store.best_for ? `
+          <div class="verdict-box">
+            <div class="verdict-label">Best for</div>
+            <p class="verdict-text">${escapeHtml(store.best_for)}</p>
+          </div>
+        ` : ''}
+
+        <div class="store-facts-grid">
+          ${store.shipping_summary ? `
+            <div class="fact-box">
+              <strong>Shipping policy</strong>
+              <span>${escapeHtml(store.shipping_summary)}</span>
+            </div>
+          ` : ''}
+          ${store.returns_summary ? `
+            <div class="fact-box">
+              <strong>Return window</strong>
+              <span>${escapeHtml(store.returns_summary)}</span>
+            </div>
+          ` : ''}
+          ${store.membership_name ? `
+            <div class="fact-box">
+              <strong>Membership</strong>
+              <span>${escapeHtml(store.membership_name)}</span>
+            </div>
+          ` : ''}
+        </div>
+
+        ${pros.length || cons.length ? `
+          <div class="pros-cons-grid">
+            ${pros.length ? `
+              <div class="pros-card">
+                <h3>Pros</h3>
+                <ul>${pros.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>
+              </div>
+            ` : ''}
+            ${cons.length ? `
+              <div class="cons-card">
+                <h3>Cons</h3>
+                <ul>${cons.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+
+        ${store.description ? `
+          <div class="prose">
+            ${renderArticleContent(store.description, `store-${store.slug}`)}
+          </div>
+        ` : ''}
+      </div>
+    </article>
+
+    ${articles.length ? `
+      <section class="content-section" style="margin-top: 44px;">
+        <div class="section-header-row">
+          <h2 class="section-heading">Reviews &amp; comparisons featuring ${escapeHtml(store.name)}</h2>
+        </div>
+        <div class="card-grid">
+          ${articles.map(renderArticleCard).join('')}
+        </div>
+      </section>
+    ` : ''}
+  `;
+}
+
+export function renderSearchPage({ query, articles, stores }) {
+  const hasResults = articles.length > 0 || stores.length > 0;
+  return `
+    <section class="page-intro">
+      <div class="breadcrumb"><a href="/">Home</a><span>/</span><span>Search</span></div>
+      <h1 class="page-title">${query ? `Results for “${escapeHtml(query)}”` : 'Search articles'}</h1>
+      <p class="page-subtitle">
+        ${query
+          ? `Found ${articles.length} article${articles.length === 1 ? '' : 's'} and ${stores.length} store${stores.length === 1 ? '' : 's'}.`
+          : 'Enter a store name, topic, or buying guide keyword above.'}
+      </p>
+    </section>
+
+    ${!hasResults && query ? `
+      <div class="empty-state">
+        No articles or stores matched “${escapeHtml(query)}”. Try searching for <strong>Amazon</strong>, <strong>Walmart</strong>, <strong>returns</strong>, or <strong>shipping</strong>.
+      </div>
+    ` : ''}
+
+    ${stores.length ? `
+      <section class="content-section">
+        <div class="section-header-row"><h2 class="section-heading">Matching stores</h2></div>
+        <div class="card-grid">
+          ${stores.map((s) => `
+            <a class="article-card" href="/store/${encodeURIComponent(s.slug)}">
+              <div class="card-banner" style="--card-bg: ${safeColor(s.color, '#112847')}">
+                <span class="card-banner-label">${escapeHtml(s.name)}</span>
+                <span class="card-rating-pill">${Number(s.rating || 4.5).toFixed(1)} / 5</span>
+              </div>
+              <div class="card-body">
+                <h3 class="card-title">${escapeHtml(s.name)}</h3>
+                <p class="card-excerpt">${escapeHtml(s.tagline)}</p>
+              </div>
+            </a>
+          `).join('')}
+        </div>
+      </section>
+    ` : ''}
+
+    ${articles.length ? `
+      <section class="content-section">
+        <div class="section-header-row"><h2 class="section-heading">Matching articles</h2></div>
+        <div class="card-grid">
+          ${articles.map(renderArticleCard).join('')}
+        </div>
+      </section>
+    ` : ''}
+  `;
+}
+
+export function renderStaticPage({ page, site, contactStatus = '' }) {
+  const showContactForm = page.slug === 'contact' && site.contactFormEnabled !== false;
+  let formHtml = '';
+  if (showContactForm) {
+    const statusHtml = contactStatus === 'sent'
+      ? `<div class="alert-banner alert-success">Thank you! Your message has been received and saved for our editorial team.</div>`
+      : contactStatus === 'error'
+        ? `<div class="alert-banner alert-error">Please fill in your name, a valid email, and your message.</div>`
+        : '';
+
+    formHtml = `
+      <div class="contact-form-card">
+        ${statusHtml}
+        <form action="/api/contact" method="POST">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="contact-name">Your name</label>
+              <input id="contact-name" type="text" name="name" required placeholder="Alex Morgan" />
+            </div>
+            <div class="form-field">
+              <label for="contact-email">Email address</label>
+              <input id="contact-email" type="email" name="email" required placeholder="you@example.com" />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="contact-subject">Subject</label>
+            <input id="contact-subject" type="text" name="subject" placeholder="Store review request or policy update" />
+          </div>
+          <div class="form-field">
+            <label for="contact-message">Message</label>
+            <textarea id="contact-message" name="message" rows="5" required placeholder="How can we help?"></textarea>
+          </div>
+          <button class="btn-primary-navy" type="submit">Send message</button>
+        </form>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="breadcrumb">
+      <a href="/">Home</a><span>/</span><span>${escapeHtml(page.title)}</span>
+    </div>
+
+    <article class="article-layout">
+      <div class="article-body-wrap">
+        <h1 class="page-title" style="margin-bottom:10px">${escapeHtml(page.title)}</h1>
+        ${page.subtitle ? `<p class="page-subtitle" style="margin-bottom:26px">${escapeHtml(page.subtitle)}</p>` : ''}
+        <div class="prose">
+          ${renderArticleContent(page.content, page.slug)}
+        </div>
+        ${formHtml}
+      </div>
+    </article>
+  `;
+}
+
+export function renderNotFoundPage() {
+  return `
+    <div class="empty-state" style="padding: 64px 24px;">
+      <h1 class="page-title" style="margin-bottom:10px;">Page not found</h1>
+      <p class="page-subtitle" style="margin: 0 auto 24px;">The article or page you are looking for doesn’t exist or may have moved.</p>
+      <a class="hero-cta-btn" href="/">Back to Home</a>
+    </div>
+  `;
+}
