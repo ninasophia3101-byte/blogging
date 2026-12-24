@@ -40,6 +40,43 @@ function clearAttempts(key) {
   attemptTracker.delete(key);
 }
 
+function getSessionSecret(authCfg) {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  if (process.env.ADMIN_SESSION_SECRET) return process.env.ADMIN_SESSION_SECRET;
+  if (process.env.VERCEL) {
+    const scope = process.env.VERCEL_PROJECT_ID || process.env.VERCEL_GIT_REPO_ID || 'smartstore-reviews';
+    return crypto
+      .createHmac('sha256', 'smartstore-vercel-session-v1')
+      .update(String(scope))
+      .digest('hex');
+  }
+  return authCfg?.sessionSecret || '';
+}
+
+function verifyAdminPin(pin, authCfg) {
+  if (process.env.ADMIN_PIN && /^\d{4,8}$/.test(process.env.ADMIN_PIN.trim())) {
+    const a = Buffer.from(String(pin));
+    const b = Buffer.from(process.env.ADMIN_PIN.trim());
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  if (!authCfg?.pinHash || !authCfg?.pinSalt) return false;
+  return verifyPinHash(pin, authCfg.pinSalt, authCfg.pinHash);
+}
+
+function getCookieOptions(req, includeMaxAge = true) {
+  const isHttps = Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https');
+  const opts = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttps,
+    path: '/'
+  };
+  if (includeMaxAge) {
+    opts.maxAge = SESSION_TTL_MS;
+  }
+  return opts;
+}
+
 function signToken(payloadObj, secret) {
   const payload = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
@@ -47,7 +84,7 @@ function signToken(payloadObj, secret) {
 }
 
 function verifyToken(token, secret) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  if (!token || !secret || typeof token !== 'string' || !token.includes('.')) return null;
   const [payload, sig] = token.split('.');
   if (!payload || !sig) return null;
   const expectedSig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
@@ -67,9 +104,10 @@ function verifyToken(token, secret) {
 
 export function isAdminAuthenticated(req) {
   const authCfg = getSetting('admin_auth');
-  if (!authCfg?.sessionSecret) return false;
+  const secret = getSessionSecret(authCfg);
+  if (!secret) return false;
   const token = req.cookies?.[COOKIE_NAME];
-  return Boolean(verifyToken(token, authCfg.sessionSecret));
+  return Boolean(verifyToken(token, secret));
 }
 
 export function requireAdmin(req, res, next) {
@@ -98,12 +136,12 @@ export function handleAdminLogin(req, res) {
   }
 
   const authCfg = getSetting('admin_auth');
-  if (!authCfg?.pinHash || !authCfg?.pinSalt) {
+  const secret = getSessionSecret(authCfg);
+  if (!secret) {
     return res.status(500).json({ error: 'Admin auth is not configured.' });
   }
 
-  const valid = verifyPinHash(pin, authCfg.pinSalt, authCfg.pinHash);
-  if (!valid) {
+  if (!verifyAdminPin(pin, authCfg)) {
     recordFailedAttempt(key);
     return res.status(401).json({ error: 'Incorrect PIN. Please try again.' });
   }
@@ -111,21 +149,15 @@ export function handleAdminLogin(req, res) {
   clearAttempts(key);
   const token = signToken(
     { role: 'admin', iat: Date.now(), exp: Date.now() + SESSION_TTL_MS },
-    authCfg.sessionSecret
+    secret
   );
 
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: SESSION_TTL_MS
-  });
-
+  res.cookie(COOKIE_NAME, token, getCookieOptions(req, true));
   res.json({ authenticated: true });
 }
 
 export function handleAdminLogout(req, res) {
-  res.clearCookie(COOKIE_NAME, { path: '/' });
+  res.clearCookie(COOKIE_NAME, getCookieOptions(req, false));
   res.json({ authenticated: false });
 }
 
@@ -138,29 +170,25 @@ export function handleChangePin(req, res) {
   }
 
   const authCfg = getSetting('admin_auth');
-  if (!authCfg || !verifyPinHash(currentPin, authCfg.pinSalt, authCfg.pinHash)) {
+  if (!verifyAdminPin(currentPin, authCfg)) {
     return res.status(401).json({ error: 'Current PIN is incorrect.' });
   }
 
   const { salt, hash } = hashPin(newPin);
   const nextSecret = crypto.randomBytes(32).toString('hex');
-  setSetting('admin_auth', {
+  const nextCfg = {
     pinHash: hash,
     pinSalt: salt,
     sessionSecret: nextSecret
-  });
+  };
+  setSetting('admin_auth', nextCfg);
 
+  const activeSecret = getSessionSecret(nextCfg);
   const token = signToken(
     { role: 'admin', iat: Date.now(), exp: Date.now() + SESSION_TTL_MS },
-    nextSecret
+    activeSecret
   );
 
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: SESSION_TTL_MS
-  });
-
+  res.cookie(COOKIE_NAME, token, getCookieOptions(req, true));
   res.json({ ok: true, message: 'PIN updated successfully.' });
 }
