@@ -25,6 +25,7 @@ seedIfNeeded();
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
@@ -537,6 +538,10 @@ app.use((req, res) => {
   }));
 });
 
-app.listen(PORT, () => {
-  console.log(`SmartStore Reviews server listening on http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`SmartStore Reviews server listening on http://localhost:${PORT}`);
+  });
+}
+
+export default app;

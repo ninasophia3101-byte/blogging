@@ -4,9 +4,13 @@
   "description": "SmartStore Reviews — Affiliate Store Review & Buying Guide Blogging Platform with hidden PIN-protected Admin Dashboard",
   "main": "server.js",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "build": "npm run build:admin",
     "build:admin": "vite build --config admin-ui/vite.config.js",
     "dev:admin": "vite --config admin-ui/vite.config.js"
   },
