@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { db, getSetting, uploadsDir } from './src/db.js';
 import { seedIfNeeded } from './src/seed.js';
 import { sanitizeUrl } from './src/renderer.js';
+import { getStoreLinkEntry } from './src/storeLinks.js';
 import {
   renderLayout,
   renderHomePage,
@@ -76,8 +77,9 @@ app.get(['/admin', '/admin/*splat'], (req, res) => {
 app.get('/go/:slug', (req, res) => {
   const slug = String(req.params.slug || '').trim().toLowerCase();
   const link = db.prepare('SELECT * FROM affiliate_links WHERE slug = ? AND is_active = 1 LIMIT 1').get(slug);
+  const configEntry = getStoreLinkEntry(slug);
 
-  let targetUrl = link?.destination_url;
+  let targetUrl = configEntry?.url || link?.destination_url;
   let linkId = link?.id || null;
   let storeId = link?.store_id || null;
 
@@ -162,9 +164,21 @@ app.post('/api/subscribe', (req, res) => {
   res.redirect('/?newsletter=ok');
 });
 
+function getResolvedBaseUrl(req, site) {
+  const configured = String(site?.baseUrl || '').trim().replace(/\/+$/, '');
+  if (configured && !configured.includes('localhost')) {
+    return configured;
+  }
+  const host = req.get('host');
+  if (host) {
+    return `${req.protocol}://${host}`;
+  }
+  return configured || `http://localhost:${PORT}`;
+}
+
 app.get('/robots.txt', (req, res) => {
   const { site } = getSiteBundle();
-  const baseUrl = String(site.baseUrl || `http://localhost:${PORT}`).replace(/\/+$/, '');
+  const baseUrl = getResolvedBaseUrl(req, site);
   res.type('text/plain').send(
     `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/admin\n\nSitemap: ${baseUrl}/sitemap.xml\n`
   );
@@ -172,7 +186,7 @@ app.get('/robots.txt', (req, res) => {
 
 app.get('/sitemap.xml', (req, res) => {
   const { site } = getSiteBundle();
-  const baseUrl = String(site.baseUrl || `http://localhost:${PORT}`).replace(/\/+$/, '');
+  const baseUrl = getResolvedBaseUrl(req, site);
 
   const urls = [
     '/',
@@ -275,11 +289,18 @@ app.get('/reviews', (req, res) => {
 
 app.get('/comparisons', (req, res) => {
   const { site, navItems, footerLinks } = getSiteBundle();
-  const comparisons = queryArticlesByType('comparison', 100);
+  const comparisons = db.prepare(`
+    SELECT a.*, s.name AS store_name, s.color AS store_color
+    FROM articles a
+    LEFT JOIN stores s ON a.store_id = s.id
+    WHERE a.status = 'published' AND (a.type = 'comparison' OR a.secondary_store_id IS NOT NULL)
+    ORDER BY a.sort_order ASC, a.id DESC
+    LIMIT 100
+  `).all();
 
   const bodyHtml = renderArchivePage({
     title: 'Store Comparisons',
-    subtitle: 'Side-by-side breakdowns of major retailers so you pick the right store for your order.',
+    subtitle: 'Side-by-side comparisons of major stores so you know how they differ before you buy.',
     articles: comparisons,
     emptyText: 'No comparisons published yet.'
   });
@@ -320,10 +341,10 @@ app.get('/blog', (req, res) => {
   const blogs = queryArticlesByType('blog', 100);
 
   const bodyHtml = renderArchivePage({
-    title: 'Blog & Shopping Updates',
-    subtitle: 'Fresh retail tips, deal breakdowns, and shopping guides from our editorial team.',
+    title: 'Blog',
+    subtitle: 'Store comparisons and shopping guides.',
     articles: blogs,
-    emptyText: 'No blog posts published yet. Add one from the Admin Dashboard!'
+    emptyText: 'No blog posts published yet.'
   });
 
   res.send(renderLayout({

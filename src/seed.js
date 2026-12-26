@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import { db, getSetting, setSetting, hashPin } from './db.js';
+import { loadStoreLinksConfig } from './storeLinks.js';
 
 export function seedIfNeeded() {
   const now = new Date().toISOString();
+  const storeConfig = loadStoreLinksConfig();
+  const getCfgUrl = (slug, fallback) => storeConfig[slug]?.url || fallback;
 
   // 1. Admin Auth PIN (default: 4046)
   if (!getSetting('admin_auth')) {
@@ -14,173 +17,322 @@ export function seedIfNeeded() {
     });
   }
 
-  // 2. Navigation Items
-  if (!getSetting('nav_items')) {
+  // 2. Navigation Items (includes Blog list alongside Home, Reviews, Comparisons, Guides, About)
+  const currentNav = getSetting('nav_items');
+  if (!currentNav) {
     setSetting('nav_items', [
       { id: 'home', label: 'Home', url: '/', visible: true, order: 1 },
-      { id: 'reviews', label: 'Reviews', url: '/reviews', visible: true, order: 2 },
-      { id: 'comparisons', label: 'Comparisons', url: '/comparisons', visible: true, order: 3 },
-      { id: 'guides', label: 'Guides', url: '/guides', visible: true, order: 4 },
-      { id: 'about', label: 'About', url: '/about', visible: true, order: 5 }
+      { id: 'blog', label: 'Blog', url: '/blog', visible: true, order: 2 },
+      { id: 'reviews', label: 'Reviews', url: '/reviews', visible: true, order: 3 },
+      { id: 'comparisons', label: 'Comparisons', url: '/comparisons', visible: true, order: 4 },
+      { id: 'guides', label: 'Guides', url: '/guides', visible: true, order: 5 },
+      { id: 'about', label: 'About', url: '/about', visible: true, order: 6 }
     ]);
+  } else if (!currentNav.some((item) => item.url === '/blog')) {
+    const withBlog = [
+      currentNav[0],
+      { id: 'blog', label: 'Blog', url: '/blog', visible: true, order: 2 },
+      ...currentNav.slice(1)
+    ].filter(Boolean).map((item, idx) => ({ ...item, order: idx + 1 }));
+    setSetting('nav_items', withBlog);
   }
 
-  // 3. Footer Links
-  if (!getSetting('footer_links')) {
+  // 3. Footer Links (About, Contact, Privacy Policy, Affiliate Disclosure)
+  const currentFooter = getSetting('footer_links');
+  if (!currentFooter) {
     setSetting('footer_links', [
-      { id: 'affiliate-disclosure', label: 'Affiliate disclosure', url: '/affiliate-disclosure', visible: true, order: 1 },
-      { id: 'privacy-policy', label: 'Privacy policy', url: '/privacy-policy', visible: true, order: 2 },
-      { id: 'contact', label: 'Contact', url: '/contact', visible: true, order: 3 }
+      { id: 'about', label: 'About', url: '/about', visible: true, order: 1 },
+      { id: 'contact', label: 'Contact', url: '/contact', visible: true, order: 2 },
+      { id: 'privacy-policy', label: 'Privacy Policy', url: '/privacy-policy', visible: true, order: 3 },
+      { id: 'affiliate-disclosure', label: 'Affiliate Disclosure', url: '/affiliate-disclosure', visible: true, order: 4 }
     ]);
+  } else if (!currentFooter.some((item) => item.url === '/about')) {
+    setSetting('footer_links', [
+      { id: 'about', label: 'About', url: '/about', visible: true, order: 1 },
+      { id: 'contact', label: 'Contact', url: '/contact', visible: true, order: 2 },
+      { id: 'privacy-policy', label: 'Privacy Policy', url: '/privacy-policy', visible: true, order: 3 },
+      { id: 'affiliate-disclosure', label: 'Affiliate Disclosure', url: '/affiliate-disclosure', visible: true, order: 4 },
+      ...currentFooter.filter((f) => !['/about', '/contact', '/privacy-policy', '/affiliate-disclosure'].includes(f.url))
+    ].map((item, idx) => ({ ...item, order: idx + 1 })));
   }
 
-  // 4. Stores
-  const storeCount = db.prepare('SELECT COUNT(*) AS count FROM stores').get().count;
+  // 4. Stores (ensure all stores exist and use official homepage URLs from store-links.json)
+  const insertStore = db.prepare(`
+    INSERT INTO stores (
+      name, slug, tagline, color, logo_url, affiliate_url, affiliate_slug,
+      cta_label, promo_badge, rating, price_rating, shipping_rating,
+      returns_rating, support_rating, shipping_summary, returns_summary,
+      membership_name, pros, cons, best_for, description, is_featured, is_active,
+      sort_order, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const insertLink = db.prepare(`
+    INSERT INTO affiliate_links (name, slug, destination_url, store_id, cta_text, notes, is_active, clicks, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)
+  `);
+
+  const seedStores = [
+    {
+      name: 'Amazon',
+      slug: 'amazon',
+      tagline: 'Wide selection across everyday categories with Prime delivery options.',
+      color: '#112847',
+      affiliate_url: getCfgUrl('amazon', 'https://www.amazon.com/'),
+      affiliate_slug: 'amazon',
+      cta_label: 'Check price at Amazon',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Shipping speeds and eligibility vary by item, seller, and Prime membership.',
+      returns_summary: 'Return eligibility and drop-off options depend on item category and seller.',
+      membership_name: 'Amazon Prime',
+      pros: [
+        'Broad catalog across household, electronics, and everyday categories',
+        'Fast delivery options on eligible items',
+        'Multiple drop-off return locations in many cities'
+      ],
+      cons: [
+        'Third-party marketplace sellers vary — check seller and fulfillment details',
+        'Sponsored results appear alongside standard listings'
+      ],
+      best_for: 'Wide product selection and fast fulfillment on eligible orders.',
+      description: 'Amazon offers a broad marketplace covering household staples, electronics, books, and everyday goods.',
+      sort_order: 1
+    },
+    {
+      name: 'Walmart',
+      slug: 'walmart',
+      tagline: 'Low everyday prices and wide range across groceries, home goods, and electronics.',
+      color: '#0d567e',
+      affiliate_url: getCfgUrl('walmart', 'https://www.walmart.com/'),
+      affiliate_slug: 'walmart',
+      cta_label: 'Check price at Walmart',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Online delivery and local store pickup options vary by item and location.',
+      returns_summary: 'Check whether an item is sold by Walmart or a third-party seller, as terms can differ.',
+      membership_name: 'Walmart+',
+      pros: [
+        'Low everyday prices across a wide range of groceries and household staples',
+        'Online ordering paired with physical store pickup options'
+      ],
+      cons: [
+        'Large marketplace includes outside third-party sellers with varying terms'
+      ],
+      best_for: 'Everyday budgets, large grocery lists, and household essentials.',
+      description: 'Walmart combines broad everyday inventory online with physical store access and Walmart+ membership options.',
+      sort_order: 2
+    },
+    {
+      name: 'Target',
+      slug: 'target',
+      tagline: 'Style, home and apparel labels, and a curated everyday shopping experience.',
+      color: '#8b1d2c',
+      affiliate_url: getCfgUrl('target', 'https://www.target.com/'),
+      affiliate_slug: 'target',
+      cta_label: 'Check price at Target',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Shipping, Drive Up, and pickup availability depend on item and local store stock.',
+      returns_summary: 'Check item category and Target return terms at checkout.',
+      membership_name: 'Target Circle 360',
+      pros: [
+        'Own home and apparel labels focused on style and design',
+        'More curated online selection'
+      ],
+      cons: [
+        'Narrower catalog than larger open marketplaces'
+      ],
+      best_for: 'Stylish basics, home goods, apparel, and a curated browsing experience.',
+      description: 'Target focuses on style, exclusive in-house home and clothing labels, and a curated online and in-store selection.',
+      sort_order: 3
+    },
+    {
+      name: 'Best Buy',
+      slug: 'best-buy',
+      tagline: 'TVs, laptops, appliances, physical US stores, and Geek Squad support.',
+      color: '#2a3c52',
+      affiliate_url: getCfgUrl('best-buy', 'https://www.bestbuy.com/'),
+      affiliate_slug: 'best-buy',
+      cta_label: 'Check price at Best Buy',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Shipping and in-store pickup options depend on store inventory.',
+      returns_summary: 'Review return window and category exceptions before ordering.',
+      membership_name: 'My Best Buy',
+      pros: [
+        'Physical stores across the US to see TVs and laptops before buying',
+        'In-store pickup and Geek Squad support services'
+      ],
+      cons: [
+        'Smaller standalone PC component selection compared to specialized PC part retailers'
+      ],
+      best_for: 'TVs, laptops, appliances, in-store pickup, and Geek Squad services.',
+      description: 'Best Buy pairs online electronics shopping with physical US stores and Geek Squad services.',
+      sort_order: 4
+    },
+    {
+      name: 'Newegg',
+      slug: 'newegg',
+      tagline: 'Mainly online retailer focused on PC parts, components, specs, and filters.',
+      color: '#1e3a5f',
+      affiliate_url: getCfgUrl('newegg', 'https://www.newegg.com/'),
+      affiliate_slug: 'newegg',
+      cta_label: 'Check price at Newegg',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Mainly online fulfillment; shipping speeds vary by Newegg vs. marketplace seller.',
+      returns_summary: 'Check seller and return policy first, especially on marketplace listings.',
+      membership_name: '',
+      pros: [
+        'Detailed filters for comparing processors, graphics cards, and motherboards',
+        'Buyer reviews and specs geared toward PC builders'
+      ],
+      cons: [
+        'Includes third-party marketplace sellers with separate return terms',
+        'Mainly online with no broad physical retail storefront network'
+      ],
+      best_for: 'Building or upgrading a PC and comparing component specifications.',
+      description: 'Newegg specializes in PC parts and computer components with detailed technical filters.',
+      sort_order: 5
+    },
+    {
+      name: 'Wayfair',
+      slug: 'wayfair',
+      tagline: 'Huge online selection of furniture and decor across many brands and styles.',
+      color: '#5b21b6',
+      affiliate_url: getCfgUrl('wayfair', 'https://www.wayfair.com/'),
+      affiliate_slug: 'wayfair',
+      cta_label: 'Check price at Wayfair',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Large-item delivery fees and freight scheduling vary by item.',
+      returns_summary: 'Check large-item return shipping fees and terms before ordering.',
+      membership_name: '',
+      pros: [
+        'Huge catalog covering many furniture brands and interior styles'
+      ],
+      cons: [
+        'Limited physical stores to see items before buying',
+        'Assembly requirements and build quality vary across brands'
+      ],
+      best_for: 'Hunting for a specific furniture look across many styles and brands.',
+      description: 'Wayfair offers a large online selection of furniture and home goods across multiple brands.',
+      sort_order: 6
+    },
+    {
+      name: 'IKEA',
+      slug: 'ikea',
+      tagline: 'Focused in-house furniture designs, physical showrooms, and mostly flat-pack assembly.',
+      color: '#0051ba',
+      affiliate_url: getCfgUrl('ikea', 'https://www.ikea.com/'),
+      affiliate_slug: 'ikea',
+      cta_label: 'Check price at IKEA',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Delivery costs vary by order size and distance; store pickup also available.',
+      returns_summary: 'Review IKEA return policies for opened vs. unopened items.',
+      membership_name: 'IKEA Family',
+      pros: [
+        'Showrooms where you can inspect designs in person before buying',
+        'Consistent in-house designs suited to modern rooms and small spaces'
+      ],
+      cons: [
+        'Mostly flat-pack furniture requiring self-assembly'
+      ],
+      best_for: 'Simple modern rooms, small spaces, and seeing furniture in a showroom first.',
+      description: 'IKEA designs its own furniture lines with physical showrooms and mostly flat-pack packaging.',
+      sort_order: 7
+    },
+    {
+      name: 'Chewy',
+      slug: 'chewy',
+      tagline: 'Online pet food and supplies store with Autoship repeat delivery.',
+      color: '#1d4ed8',
+      affiliate_url: getCfgUrl('chewy', 'https://www.chewy.com/'),
+      affiliate_slug: 'chewy',
+      cta_label: 'Check price at Chewy',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Online delivery to your door, including scheduled Autoship orders.',
+      returns_summary: 'Check Chewy return terms for food, prescriptions, and supplies.',
+      membership_name: 'Autoship',
+      pros: [
+        'Convenient online ordering and scheduled Autoship for heavy bags and supplies'
+      ],
+      cons: [
+        'Limited in-person vet care locations compared to store chains'
+      ],
+      best_for: 'Hassle-free online delivery and scheduled repeat pet supplies.',
+      description: 'Chewy focuses on online convenience and scheduled Autoship delivery for pet food and supplies.',
+      sort_order: 8
+    },
+    {
+      name: 'Petco',
+      slug: 'petco',
+      tagline: 'Physical stores plus online shopping with grooming, training, and vet services.',
+      color: '#0f766e',
+      affiliate_url: getCfgUrl('petco', 'https://www.petco.com/'),
+      affiliate_slug: 'petco',
+      cta_label: 'Check price at Petco',
+      promo_badge: '',
+      rating: 0,
+      price_rating: 0,
+      shipping_rating: 0,
+      returns_rating: 0,
+      support_rating: 0,
+      shipping_summary: 'Online shipping, Repeat Delivery, and local store pickup options.',
+      returns_summary: 'In-store and online return options depending on item.',
+      membership_name: 'Repeat Delivery',
+      pros: [
+        'Physical stores plus online shopping and Repeat Delivery',
+        'In-person grooming, training, and vet services at many locations'
+      ],
+      cons: [
+        'First-order repeat-delivery discounts may not continue on later orders'
+      ],
+      best_for: 'Pet parents wanting in-store help, grooming, training, or vet services.',
+      description: 'Petco combines online Repeat Delivery with physical retail stores offering pet services.',
+      sort_order: 9
+    }
+  ];
+
   const storeMap = {};
-
-  if (storeCount === 0) {
-    const insertStore = db.prepare(`
-      INSERT INTO stores (
-        name, slug, tagline, color, logo_url, affiliate_url, affiliate_slug,
-        cta_label, promo_badge, rating, price_rating, shipping_rating,
-        returns_rating, support_rating, shipping_summary, returns_summary,
-        membership_name, pros, cons, best_for, description, is_featured, is_active,
-        sort_order, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    const seedStores = [
-      {
-        name: 'Amazon',
-        slug: 'amazon',
-        tagline: 'Unmatched selection and fast Prime delivery on millions of everyday items.',
-        color: '#112847',
-        affiliate_url: 'https://www.amazon.com/?tag=smartstorerev-20',
-        affiliate_slug: 'amazon',
-        cta_label: 'Shop at Amazon',
-        promo_badge: 'Prime 1-2 Day Delivery',
-        rating: 4.7,
-        price_rating: 4.6,
-        shipping_rating: 4.9,
-        returns_rating: 4.8,
-        support_rating: 4.4,
-        shipping_summary: 'Free 1–2 day shipping with Prime; $35 minimum without Prime.',
-        returns_summary: '30-day returns on most items with Whole Foods, Kohl’s, or UPS drop-off.',
-        membership_name: 'Amazon Prime ($14.99/mo or $139/yr)',
-        pros: [
-          'Fastest nationwide 1–2 day and same-day delivery network',
-          'Massive product catalog with verified purchase review filters',
-          'Frictionless label-free drop-off returns in most US cities',
-          'Frequent Lightning Deals, Subscribe & Save discounts, and Prime Day sales'
-        ],
-        cons: [
-          'Third-party marketplace quality varies — seller checks are essential',
-          'Sponsored listings clutter top search results',
-          'Prime membership fee increased to $139/year'
-        ],
-        best_for: 'Fast delivery, household essentials, everyday gadgets, and hassle-free returns.',
-        description: 'Amazon remains the benchmark for online convenience in the United States, combining vast inventory with rapid fulfillment and easy drop-off returns.',
-        sort_order: 1
-      },
-      {
-        name: 'Walmart',
-        slug: 'walmart',
-        tagline: 'Everyday low prices on groceries, home goods, and electronics with local store pickup.',
-        color: '#0d567e',
-        affiliate_url: 'https://www.walmart.com/',
-        affiliate_slug: 'walmart',
-        cta_label: 'Shop at Walmart',
-        promo_badge: 'Rollback Deals & Pickup',
-        rating: 4.5,
-        price_rating: 4.8,
-        shipping_rating: 4.4,
-        returns_rating: 4.6,
-        support_rating: 4.2,
-        shipping_summary: 'Free shipping on $35+ orders; free same-day pickup at 4,600+ stores.',
-        returns_summary: '90-day return window for most items; easy in-store or curbside returns.',
-        membership_name: 'Walmart+ ($12.95/mo or $98/yr)',
-        pros: [
-          'Consistently lowest everyday prices on groceries and household staples',
-          'Generous 90-day return window on most merchandise',
-          'Same-day curbside pickup and local delivery from nearby Supercenters',
-          'Walmart+ includes Paramount+ Essential and fuel discounts'
-        ],
-        cons: [
-          'Third-party marketplace sellers can have slower shipping and stricter returns',
-          'Inventory accuracy for local store pickup occasionally lags',
-          'Phone/chat support is less streamlined than in-store customer service'
-        ],
-        best_for: 'Budget-conscious families, groceries, bulk home essentials, and local store returns.',
-        description: 'Walmart leverages over 4,600 US physical stores to pair aggressive everyday pricing with convenient local pickup and a 90-day return policy.',
-        sort_order: 2
-      },
-      {
-        name: 'Target',
-        slug: 'target',
-        tagline: 'Curated home decor, apparel, and everyday essentials with Circle rewards.',
-        color: '#8b1d2c',
-        affiliate_url: 'https://www.target.com/',
-        affiliate_slug: 'target',
-        cta_label: 'Shop at Target',
-        promo_badge: '5% Off with Circle Card',
-        rating: 4.5,
-        price_rating: 4.3,
-        shipping_rating: 4.5,
-        returns_rating: 4.8,
-        support_rating: 4.5,
-        shipping_summary: 'Free 2-day shipping on $35+ or any order with Target Circle Card; 2-hour Drive Up.',
-        returns_summary: '90-day standard returns (up to 1 year for Target-owned brands!).',
-        membership_name: 'Target Circle (Free) / Circle 360 ($99/yr)',
-        pros: [
-          'Industry-leading 1-year return guarantee on Target owned brands',
-          'Fast, free Drive Up curbside pickup ready in around 2 hours',
-          'Extra 5% instant discount on virtually everything with Circle Card',
-          'Well-curated home, beauty, and apparel brands without marketplace clutter'
-        ],
-        cons: [
-          'Narrower catalog than Amazon or Walmart for niche hardware or parts',
-          'Electronics have a shorter 30-day return window (15 days for Apple)',
-          'Base prices on national brands are often similar to MSRP without Circle deals'
-        ],
-        best_for: 'Home decor, seasonal shopping, curated apparel, baby gear, and fast Drive Up pickup.',
-        description: 'Target delivers a cleaner, curated shopping experience with standout private-label brands and one of retail’s best return guarantees.',
-        sort_order: 3
-      },
-      {
-        name: 'Best Buy',
-        slug: 'best-buy',
-        tagline: 'Authorized electronics retailer with Geek Squad support and reliable price matching.',
-        color: '#2a3c52',
-        affiliate_url: 'https://www.bestbuy.com/',
-        affiliate_slug: 'best-buy',
-        cta_label: 'Shop at Best Buy',
-        promo_badge: 'Price Match Guarantee',
-        rating: 4.4,
-        price_rating: 4.2,
-        shipping_rating: 4.5,
-        returns_rating: 4.0,
-        support_rating: 4.6,
-        shipping_summary: 'Free standard shipping for My Best Buy members (free tier) and 1-hour store pickup.',
-        returns_summary: '15-day return window for standard buyers (60 days for Plus/Total members).',
-        membership_name: 'My Best Buy (Free) / Plus ($49.99/yr) / Total ($179.99/yr)',
-        pros: [
-          '100% authorized retailer — zero counterfeit or grey-market risk on expensive tech',
-          'Price matches Amazon, Walmart, Target, and major competitors at checkout',
-          'Same-day 1-hour store pickup and local Geek Squad repairs',
-          'Open-box Certified deals offer major savings on laptops, TVs, and audio'
-        ],
-        cons: [
-          'Strict 15-day return window unless you pay for Plus or Total membership',
-          'Restocking fees (up to 15%) apply on certain drones, cameras, and unlocked phones',
-          'Upsell prompts for protection plans and warranties at checkout'
-        ],
-        best_for: 'Laptops, TVs, appliances, Apple gear, and shoppers who want authorized warranty support.',
-        description: 'Best Buy is the safest major US destination for high-ticket electronics when authenticity, price matching, and local pickup matter.',
-        sort_order: 4
-      }
-    ];
-
-    for (const s of seedStores) {
+  for (const s of seedStores) {
+    let existing = db.prepare('SELECT id, affiliate_url FROM stores WHERE slug = ?').get(s.slug);
+    if (!existing) {
       const info = insertStore.run(
         s.name, s.slug, s.tagline, s.color, '', s.affiliate_url, s.affiliate_slug,
         s.cta_label, s.promo_badge, s.rating, s.price_rating, s.shipping_rating,
@@ -189,336 +341,177 @@ export function seedIfNeeded() {
         s.best_for, s.description, 1, 1, s.sort_order, now, now
       );
       storeMap[s.slug] = Number(info.lastInsertRowid);
+    } else {
+      storeMap[s.slug] = existing.id;
+      // Clean out any earlier invented affiliate tag so store-links.json homepage URL is used
+      if (existing.affiliate_url && existing.affiliate_url.includes('smartstorerev-20')) {
+        db.prepare('UPDATE stores SET affiliate_url = ?, updated_at = ? WHERE id = ?').run(s.affiliate_url, now, existing.id);
+      }
     }
 
-    // Create default cloaked affiliate links for each store
-    const insertLink = db.prepare(`
-      INSERT INTO affiliate_links (name, slug, destination_url, store_id, cta_text, notes, is_active, clicks, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)
-    `);
-
-    for (const s of seedStores) {
+    const linkExisting = db.prepare('SELECT id, destination_url FROM affiliate_links WHERE slug = ?').get(s.affiliate_slug);
+    if (!linkExisting) {
       insertLink.run(
-        `${s.name} Main Store Link`,
+        `${s.name} Official Store`,
         s.affiliate_slug,
         s.affiliate_url,
         storeMap[s.slug],
         s.cta_label,
-        `Primary affiliate link for ${s.name}`,
+        `Store link managed via store-links.json for ${s.name}`,
         now,
         now
       );
+    } else if (linkExisting.destination_url && linkExisting.destination_url.includes('smartstorerev-20')) {
+      db.prepare('UPDATE affiliate_links SET destination_url = ?, updated_at = ? WHERE id = ?').run(s.affiliate_url, now, linkExisting.id);
     }
-    insertLink.run(
-      'Amazon Prime 30-Day Free Trial',
-      'amazon-prime',
-      'https://www.amazon.com/amazonprime?tag=smartstorerev-20',
-      storeMap.amazon,
-      'Try Amazon Prime Free for 30 Days',
-      'High-converting Prime trial CTA',
-      now,
-      now
-    );
-    insertLink.run(
-      'Walmart+ Free Trial',
-      'walmart-plus',
-      'https://www.walmart.com/plus',
-      storeMap.walmart,
-      'Try Walmart+ Free for 30 Days',
-      'Walmart+ membership CTA',
-      now,
-      now
-    );
-  } else {
-    const rows = db.prepare('SELECT id, slug FROM stores').all();
-    for (const r of rows) storeMap[r.slug] = r.id;
   }
 
-  // 5. Articles (Reviews, Featured Comparison, Buying Guides)
+  // Also clean any old invented Amazon Prime affiliate link tag if present
+  db.prepare(`
+    UPDATE affiliate_links
+    SET destination_url = 'https://www.amazon.com/amazonprime', updated_at = ?
+    WHERE slug = 'amazon-prime' AND destination_url LIKE '%smartstorerev-20%'
+  `).run(now);
+
+  // 5. Seed initial articles if DB is completely empty, AND always ensure the 4 requested blog comparison posts exist
+  const insertArticle = db.prepare(`
+    INSERT INTO articles (
+      title, slug, type, excerpt, content, store_id, secondary_store_id,
+      card_color, card_label, featured_image, author, read_time, rating,
+      verdict, pros, cons, comparison_rows, meta_title, meta_description,
+      status, show_on_home, is_featured_hero, sort_order, views,
+      published_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
   const articleCount = db.prepare('SELECT COUNT(*) AS count FROM articles').get().count;
   let featuredComparisonId = null;
 
   if (articleCount === 0) {
-    const insertArticle = db.prepare(`
-      INSERT INTO articles (
-        title, slug, type, excerpt, content, store_id, secondary_store_id,
-        card_color, card_label, featured_image, author, read_time, rating,
-        verdict, pros, cons, comparison_rows, meta_title, meta_description,
-        status, show_on_home, is_featured_hero, sort_order, views,
-        published_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    const seedArticles = [
-      // Featured Comparison
+    const initialArticles = [
       {
         title: 'Amazon vs. Walmart',
         slug: 'amazon-vs-walmart',
         type: 'comparison',
-        excerpt: 'Prices, delivery, returns and membership, side by side.',
+        excerpt: 'Delivery, returns, marketplace sellers, and membership options, side by side.',
         store_id: storeMap.amazon || null,
         secondary_store_id: storeMap.walmart || null,
         card_color: '#0d2340',
         card_label: 'Comparison',
-        read_time: 7,
-        rating: 4.7,
-        verdict: 'Choose Amazon for fastest 1–2 day selection on electronics, home office gear, and niche products. Choose Walmart for groceries, lower everyday prices on staples, and easy 90-day in-store returns.',
+        read_time: 5,
+        rating: null,
+        verdict: 'Choose Amazon for fast delivery across a broad catalog and convenient drop-off options. Choose Walmart for groceries, everyday budgets, and local store pickup or returns.',
         comparison_rows: [
-          { feature: 'Everyday Pricing', storeAValue: 'Competitive; fluctuates dynamically', storeBValue: 'Often cheaper on groceries & staples', winner: 'Walmart' },
-          { feature: 'Shipping Speed', storeAValue: '1–2 days (same-day in major metros)', storeBValue: '2-day shipping + same-day store delivery', winner: 'Amazon' },
-          { feature: 'Free Shipping Minimum', storeAValue: '$35 (free with Prime)', storeBValue: '$35 (free with Walmart+)', winner: 'Tie' },
-          { feature: 'Return Window', storeAValue: '30 days standard', storeBValue: '90 days on most items', winner: 'Walmart' },
-          { feature: 'Membership Cost', storeAValue: '$139/year (Prime)', storeBValue: '$98/year (Walmart+)', winner: 'Walmart' },
-          { feature: 'Product Selection', storeAValue: 'Massive catalog across all categories', storeBValue: 'Strong essentials; growing marketplace', winner: 'Amazon' }
+          { feature: 'Strength', storeAValue: 'Wide product selection and fast fulfillment', storeBValue: 'Low everyday prices and groceries', winner: '' },
+          { feature: 'Membership', storeAValue: 'Amazon Prime', storeBValue: 'Walmart+', winner: '' },
+          { feature: 'Physical Footprint', storeAValue: 'Drop-off partner locations', storeBValue: 'Physical stores across the US', winner: '' },
+          { feature: 'Marketplace Note', storeAValue: 'Check who ships and sells each listing', storeBValue: 'Filter third-party sellers when needed', winner: '' }
         ],
-        meta_title: 'Amazon vs. Walmart (2026): Prices, Delivery, Returns & Membership Compared',
-        meta_description: 'Side-by-side comparison of Amazon vs. Walmart across everyday prices, shipping speeds, return policies, and Prime vs. Walmart+ membership value.',
+        meta_title: 'Amazon vs. Walmart: Delivery, Returns & Membership Compared',
+        meta_description: 'Side-by-side comparison of Amazon vs. Walmart covering selection, fulfillment, return rules, and memberships.',
         show_on_home: 0,
         is_featured_hero: 1,
         sort_order: 1,
-        content: `## How Amazon and Walmart stack up
+        content: `## How Amazon and Walmart compare
 
-Both Amazon and Walmart dominate US online retail, yet they shine in surprisingly different shopping scenarios. Rather than assuming one is always cheaper or faster, it pays to look at **total checkout price, delivery reliability, return windows, and membership perks**.
+Both Amazon and Walmart cover everyday essentials, electronics, and household supplies, though each has different strengths depending on what you buy.
 
-### 1. Prices and everyday value
+### Everyday groceries vs. broad catalog
 
-Walmart’s core strength remains consistent **Everyday Low Prices** across pantry groceries, cleaning supplies, toiletries, and national household brands. Amazon uses dynamic pricing that frequently matches Walmart on popular items—especially during Lightning Deals—but non-sale staples can occasionally creep higher.
+Walmart is commonly used for weekly groceries and household basics alongside physical store pickup. Amazon shines when you want broad variety across electronics, accessories, and specialty items.
 
-> **Smart tip:** Before checking out on a cart over $50, open both tabs. For household consumables, Walmart wins roughly 6 out of 10 times; for tech accessories and specialty items, Amazon usually carries better mid-tier alternatives.
+### Watch out for third-party sellers
 
-### 2. Delivery speed and convenience
+Both platforms include independent marketplace sellers whose shipping speeds and return policies can differ from items sold directly by the store.
 
-If you need a cable, gift, or household part by tomorrow morning, **Amazon Prime** is still unmatched. Its regional fulfillment centers deliver next-day or same-day across most US metro areas without charging extra fees.
+[[cta:amazon|Check price at Amazon]]
 
-**Walmart** fights back with its physical footprint: over 4,600 stores allow **free same-day curbside pickup**, which can be even faster than waiting for a delivery van if a Supercenter is ten minutes away.
-
-[[cta:amazon]]
-
-[[cta:walmart]]
-
-### 3. Return policies compared
-
-This is where Walmart quietly beats Amazon for casual shoppers:
-
-- **Walmart** offers a **90-day return window** on most goods (30 days on most electronics, 14 days on postpaid phones) and lets you hand items directly to a customer service desk or curbside associate.
-- **Amazon** defaults to **30 days** on most orders, though drop-offs at Whole Foods, Amazon Fresh, UPS Stores, and Kohl’s require zero box or printed label on eligible items.
-
-### 4. Amazon Prime vs. Walmart+
-
-| Feature | Amazon Prime ($139/yr) | Walmart+ ($98/yr) |
-| --- | --- | --- |
-| Free shipping | 1–2 day on millions of items | Free shipping, no order minimum |
-| Grocery delivery | Amazon Fresh / Whole Foods perks | Free delivery from local store ($35+ min) |
-| Streaming bonus | Prime Video + Amazon Music | Paramount+ Essential included |
-| Fuel savings | 10¢/gal at select stations | 10¢/gal at Exxon, Mobil & Walmart |
-
-### The bottom line
-
-If your household orders weekly online packages, streams Prime Video, and values ultra-fast shipping on niche products, **Amazon Prime justifies its higher price**. If you mainly buy groceries, family staples, and want the lowest annual fee plus a 90-day return safety net, **Walmart (and Walmart+) is tough to beat**.`
+[[cta:walmart|Check price at Walmart]]`
       },
-      // 4 Store Reviews
       {
-        title: 'Amazon review: what to know before you order',
+        title: 'Amazon overview: what to know before you order',
         slug: 'amazon-review',
         type: 'review',
-        excerpt: 'Prices, shipping, returns and support, plus who should shop here.',
+        excerpt: 'Fulfillment options, third-party sellers, returns, and membership basics.',
         store_id: storeMap.amazon || null,
         card_color: '#112847',
         card_label: 'Amazon',
-        read_time: 6,
-        rating: 4.7,
-        verdict: 'Amazon remains the best all-around US retailer for fast shipping and hassle-free returns, provided you verify third-party sellers before hitting Buy Now.',
-        pros: [
-          'Unbeatable 1–2 day delivery reliability on Prime-eligible inventory',
-          'Easy label-free returns via Whole Foods, Kohl’s, and UPS',
-          'Competitive pricing with price-drop alerts and Subscribe & Save'
-        ],
-        cons: [
-          'Search results include heavy sponsored placements',
-          'Third-party marketplace items require checking seller ratings'
-        ],
-        meta_title: 'Amazon Review: Prices, Shipping, Returns & Customer Support',
-        meta_description: 'Honest Amazon store review covering real pricing, Prime vs. non-Prime shipping, 30-day returns, customer service, and who should shop here.',
+        read_time: 4,
+        rating: null,
+        verdict: 'Check whether an item ships from and is sold by Amazon or a third-party seller before placing your order.',
+        meta_title: 'Amazon Overview: What to Know Before You Order',
+        meta_description: 'Key things to check before ordering from Amazon, including seller listings, Prime delivery, and return steps.',
         show_on_home: 1,
         sort_order: 1,
-        content: `## Is Amazon still worth using as your default online store?
+        content: `## Ordering from Amazon
 
-Amazon’s biggest edge isn’t always having the single lowest sticker price—it’s **predictable fulfillment**. When an item says *Ships from Amazon*, you know within a tight window when it will arrive and how easily you can return it if something goes wrong.
+Before checking out, confirm who sells and ships the product listed under the buy button. Items fulfilled by third-party sellers can have different return requirements.
 
-### Prices and deals
-
-Amazon adjusts prices multiple times per day to stay competitive with Walmart, Target, and Best Buy. You’ll get the strongest discounts through:
-
-- **Subscribe & Save:** 5% to 15% off recurring household goods when 5+ subscriptions ship together.
-- **Amazon Resale (formerly Warehouse):** Steep markdowns on inspected open-box items backed by Amazon’s normal 30-day return window.
-- **Coupon checkboxes:** Always look right under the price for green instant-clip coupons before adding to cart.
-
-### Shipping: Prime vs. standard checkout
-
-Without Prime, orders over **$35** qualify for free shipping, though delivery typically takes **4–6 business days**. With Prime ($14.99/month or $139/year), eligible items arrive in **1–2 days**, and often same-day in major cities.
-
-[[cta:amazon]]
-
-### Returns and customer support
-
-Most items shipped by Amazon carry a **30-day return window**. In most ZIP codes, you don’t even need a printer or shipping box—simply show the QR code at Whole Foods, Staples, Kohl’s, or a UPS Store. Refunds frequently trigger as soon as the barcode is scanned.
-
-> **Watch out for third-party sellers:** Under the Buy Box, always verify who *Ships from* and *Sold by*. Third-party sellers that ship their own packages may charge return shipping or restocking fees.
-
-### Who should shop here?
-
-Amazon is ideal for **busy households, gift buyers on tight deadlines, and shoppers who value effortless returns**. If you’re buying high-ticket appliances or strictly bulk groceries, compare Walmart or Best Buy before committing.`
+[[cta:amazon|Check price at Amazon]]`
       },
       {
-        title: 'Walmart review: prices, delivery and returns',
+        title: 'Walmart overview: pickup, delivery and marketplace tips',
         slug: 'walmart-review',
         type: 'review',
-        excerpt: 'Prices, shipping, returns and support, plus who should shop here.',
+        excerpt: 'Everyday essentials, local store pickup, and seller checks.',
         store_id: storeMap.walmart || null,
         card_color: '#0d567e',
         card_label: 'Walmart',
-        read_time: 6,
-        rating: 4.5,
-        verdict: 'Walmart offers the strongest everyday low pricing on staples and groceries, backed by a generous 90-day return window and nationwide store pickup.',
-        pros: [
-          'Consistently low everyday prices without waiting for flash sales',
-          '90-day return window on most categories',
-          'Free curbside pickup at thousands of US locations'
-        ],
-        cons: [
-          'Marketplace items from independent sellers require careful filtering',
-          'Phone support experiences can vary compared to in-store help'
-        ],
-        meta_title: 'Walmart Online Review: Prices, Delivery, Returns & Pickup',
-        meta_description: 'In-depth Walmart.com review examining Rollback pricing, $35 free shipping, Walmart+, 90-day return rules, and marketplace tips.',
+        read_time: 4,
+        rating: null,
+        verdict: 'Use the retailer filter on Walmart.com when you want to view items sold directly by Walmart rather than outside marketplace sellers.',
+        meta_title: 'Walmart Overview: Pickup, Delivery & Marketplace Tips',
+        meta_description: 'What to know before shopping at Walmart online, including store pickup, Walmart+, and third-party seller checks.',
         show_on_home: 1,
         sort_order: 2,
-        content: `## What Walmart.com gets right (and what to watch out for)
+        content: `## Shopping at Walmart online
 
-Over the past few years, Walmart transformed its website from a simple store locator into a serious online rival to Amazon. Its secret weapon is combining **online checkout with 4,600+ physical stores** across the country.
+Walmart combines online shipping with store pickup and local delivery options across thousands of US locations.
 
-### Prices and Rollbacks
-
-Walmart doesn’t rely heavily on inflated "list prices" followed by fake discounts. Its baseline prices on **groceries, cleaning products, storage totes, baby gear, and budget TVs** routinely beat competitors by 5% to 15%.
-
-### Shipping, pickup, and Walmart+
-
-You have three ways to get orders fast:
-
-1. **Free Shipping ($35+):** Standard orders over $35 ship free in 2–4 days for everyone.
-2. **Free Curbside Pickup:** Order online and pick up from a dedicated parking spot—often ready in under 4 hours.
-3. **Walmart+ ($98/year):** Removes the $35 shipping minimum on Walmart-shipped items and unlocks free local store delivery on groceries over $35.
-
-[[cta:walmart]]
-
-### Returns and seller filtering
-
-Walmart’s **90-day standard return window** is three times longer than Amazon’s. Even better, most items bought online can be returned directly at any Walmart store counter.
-
-**Important filter tip:** On Walmart search pages, enable the **Retailer -> Walmart** filter if you want to hide third-party marketplace sellers, which often carry shorter return windows and separate shipping fees.
-
-### Who should shop here?
-
-Walmart is a top choice for **budget-focused families, grocery delivery shoppers, and anyone living near a Supercenter** who appreciates fast pickup and easy in-person returns.`
+[[cta:walmart|Check price at Walmart]]`
       },
       {
-        title: 'Target review: is it worth it?',
+        title: 'Target overview: store brands and pickup options',
         slug: 'target-review',
         type: 'review',
-        excerpt: 'Prices, shipping, returns and support, plus who should shop here.',
+        excerpt: 'Curated home and apparel labels, Target Circle 360, and Drive Up.',
         store_id: storeMap.target || null,
         card_color: '#8b1d2c',
         card_label: 'Target',
-        read_time: 5,
-        rating: 4.5,
-        verdict: 'Target shines for stylish private-label home goods, effortless 2-hour Drive Up pickup, and an unbeatable 5% Circle Card discount plus 1-year own-brand returns.',
-        pros: [
-          'Extra 5% savings with Target Circle Card (debit or credit)',
-          '1-year return guarantee on Target-owned private labels',
-          'Super-clean curated catalog with minimal marketplace junk'
-        ],
-        cons: [
-          'Smaller inventory for niche electronics or hardware tools',
-          '30-day return cap on electronics (15 days on Apple products)'
-        ],
-        meta_title: 'Target Review: Is Target Worth Shopping Online?',
-        meta_description: 'Review of Target online shopping: Target Circle 5% savings, Drive Up curbside pickup, 90-day and 1-year return policies, and pros & cons.',
+        read_time: 4,
+        rating: null,
+        verdict: 'Target is a strong fit when you prefer curated home and apparel brands paired with Drive Up curbside pickup.',
+        meta_title: 'Target Overview: Store Brands & Pickup Options',
+        meta_description: 'Overview of shopping at Target online, including its own home and clothing labels and Drive Up pickup.',
         show_on_home: 1,
         sort_order: 3,
-        content: `## Why shoppers stay loyal to Target
+        content: `## Shopping at Target
 
-Unlike giant open marketplaces that list thousands of nearly identical generic brands, Target acts more like a **curated department store**. Its exclusive private-label lines—like *Threshold*, *Good & Gather*, *Cat & Jack*, and *Heyday*—deliver predictable quality at fair prices.
+Target carries its own home and apparel brands alongside everyday essentials and Drive Up pickup options.
 
-### Prices and Target Circle perks
-
-Sticker prices at Target sit right around standard retail, **unless you stack Target Circle**:
-
-- **Target Circle (Free):** Digital coupons, category deals, and personalized bonus offers right inside the app.
-- **Target Circle Card (5% Off):** Available as a reloadable/debit card tied to your checking account, shaving an automatic **5% off nearly every order** plus giving free 2-day shipping with no minimum.
-
-### Delivery and 2-hour Drive Up
-
-Target’s **Drive Up** service is widely considered the smoothest curbside pickup experience in US retail. Orders usually come out in under 2 hours, and you can even hand returns to the team member right from your car window at participating stores.
-
-[[cta:target]]
-
-### Return policy highlights
-
-Standard items have a **90-day return policy**, extended by 30 extra days if you paid with a Circle Card. Best of all, Target-owned brands come with a **full 1-year satisfaction guarantee** with your receipt or Target account lookup.
-
-### Who should shop here?
-
-Target is best for **parents, renters decorating a space, seasonal shoppers, and anyone who wants curated quality without sifting through unverified third-party sellers**.`
+[[cta:target|Check price at Target]]`
       },
       {
-        title: 'Best Buy review: a good place to buy electronics?',
+        title: 'Best Buy overview: electronics and in-store support',
         slug: 'best-buy-review',
         type: 'review',
-        excerpt: 'Prices, shipping, returns and support, plus who should shop here.',
+        excerpt: 'TVs, laptops, appliances, physical stores, and Geek Squad services.',
         store_id: storeMap['best-buy'] || null,
         card_color: '#2a3c52',
         card_label: 'Best Buy',
-        read_time: 6,
-        rating: 4.4,
-        verdict: 'Best Buy is one of the safest places to buy laptops, TVs, and appliances thanks to authorized warranties, competitor price matching, and 1-hour store pickup.',
-        pros: [
-          'Authorized dealer warranties with zero counterfeit risk',
-          'Price matches Amazon, Walmart, and Target at checkout',
-          'Great Open-Box deals and fast 1-hour local store pickup'
-        ],
-        cons: [
-          'Short 15-day return window for non-paid members',
-          'Restocking fees apply to select cameras and cellular devices'
-        ],
-        meta_title: 'Best Buy Review: Is It a Good Place to Buy Electronics?',
-        meta_description: 'Best Buy review covering electronics pricing, price match guarantee, 15-day return policy, Geek Squad support, and Open-Box deals.',
+        read_time: 4,
+        rating: null,
+        verdict: 'Best Buy makes sense when you want to see TVs or laptops in person, pick up locally, or use Geek Squad services.',
+        meta_title: 'Best Buy Overview: Electronics & In-Store Support',
+        meta_description: 'What to know before buying electronics at Best Buy, including store pickup, Geek Squad services, and return windows.',
         show_on_home: 1,
         sort_order: 4,
-        content: `## Buying high-ticket tech: why Best Buy still matters
+        content: `## Buying tech at Best Buy
 
-When buying a $10 phone case, marketplace sellers are fine. When spending **$1,200 on an OLED TV, laptop, or Apple device**, getting a grey-market unit with a voided manufacturer warranty is an expensive headache. Best Buy eliminates that risk entirely.
+With physical stores across the US, Best Buy allows buyers to compare displays in person, pick up orders locally, and access Geek Squad services.
 
-### Prices, Price Match, and Open-Box savings
-
-Best Buy matches exact-model prices sold and shipped directly by **Amazon, Walmart, Target, and B&H Photo**—simply chat with support online or ask an associate in-store.
-
-Also check **Open-Box Certified** listings on big-ticket gear: customer returns inspected by Geek Squad regularly sell for **10% to 25% off** with full manufacturer warranty intact.
-
-[[cta:best-buy]]
-
-### The catch: pay attention to the 15-day return window
-
-Unlike Walmart or Target’s 90-day policies, standard Best Buy shoppers only get **15 days** to return most electronics. Upgrading to **My Best Buy Plus ($49.99/yr)** expands that window to **60 days** and often pays for itself with member-only sales.
-
-### Customer support & Geek Squad
-
-Having a physical tech counter nearby makes warranty exchanges and screen repairs far less stressful than mailing an expensive laptop across the country.
-
-### Who should shop here?
-
-Best Buy is the clear winner for **TVs, laptops, major appliances, gaming consoles, and anyone who wants authentic warranties and local pickup on launch day**.`
+[[cta:best-buy|Check price at Best Buy]]`
       },
-      // 3 Buying Guides
       {
         title: 'How to spot fake reviews before you buy',
         slug: 'how-to-spot-fake-reviews',
@@ -526,74 +519,38 @@ Best Buy is the clear winner for **TVs, laptops, major appliances, gaming consol
         excerpt: 'Five quick checks that take a few minutes.',
         card_color: '#0d6553',
         card_label: 'Buying guide',
-        read_time: 5,
-        verdict: 'Checking review timestamps, photo authenticity, and 3-star complaints takes under two minutes and prevents most bad impulse buys.',
-        meta_title: 'How to Spot Fake Reviews Before You Buy (5 Quick Checks)',
-        meta_description: 'Learn five practical checks to spot fake, incentivized, or recycled product reviews before buying on Amazon, Walmart, or other marketplaces.',
+        read_time: 4,
+        rating: null,
+        verdict: 'Checking review dates, product variants, and mid-tier reviews helps avoid misleading listings.',
+        meta_title: 'How to Spot Fake Reviews Before You Buy',
+        meta_description: 'Quick checks to spot mismatched product reviews, suspicious timing clusters, and generic feedback before ordering.',
         show_on_home: 1,
         sort_order: 1,
-        content: `## Five quick checks that take a few minutes
+        content: `## Quick checks before ordering
 
-Five-star averages don’t mean what they used to. Automated bots, refunded-via-PayPal review clubs, and recycled listings regularly inflate mediocre products to **4.7 stars**. Before spending your money, run through these five checks in two minutes.
-
-### 1. Check the product being reviewed (variant hijacking)
-
-Scroll through the reviewer photos and early text descriptions. If you are looking at a **USB-C hub**, yet half the 5-star reviews talk about *"great yoga pants"* or *"quiet handheld fan"*, the seller merged an old unrelated listing to inherit its high star count.
-
-### 2. Read the 3-star and 2-star reviews first
-
-Extreme 5-star reviews are often emotional or scripted, and 1-star reviews sometimes complain about shipping delays rather than the item itself. **Three-star reviews usually reveal the real trade-offs**—like noisy motors, flimsy hinges, or misleading dimensions.
-
-### 3. Look for unnatural date clusters
-
-Sort reviews by **Most Recent**. If 40 glowing, paragraph-long reviews all dropped within the exact same 48-hour window three months ago—followed by silence or 1-star complaints—that’s a classic sign of a paid burst campaign.
-
-### 4. Inspect reviewer photos carefully
-
-Real buyer photos look slightly messy: kitchen countertops, uneven lighting, and close-up packaging shots. Overly polished studio photos that resemble catalog banners often come from promotional seed campaigns.
-
-### 5. Watch for vague, repetitive phrasing
-
-Be skeptical when dozens of reviews repeat the exact product keyword phrase unnaturally (*"This Ergonomic Wireless Silent Mouse 2026 really improved my workflow!"*) without mentioning a single specific detail about battery life, size, or how they actually use it.
-
-> **Quick checklist before checkout:** Verify the seller name, read five recent 3-star reviews, confirm reviewer photos match the exact item, and check the store’s return deadline.`
+1. Confirm the reviews match the exact product variant shown in the photos.
+2. Read mid-tier reviews for practical details about sizing, build, and trade-offs.
+3. Sort by most recent to spot unusual bursts of identical phrasing.`
       },
       {
         title: 'Free shipping: what to check at checkout',
         slug: 'free-shipping-checklist',
         type: 'guide',
-        excerpt: 'Make sure “free” really saves you money.',
+        excerpt: 'Make sure shipping thresholds and totals actually work in your favor.',
         card_color: '#0d6553',
         card_label: 'Buying guide',
-        read_time: 4,
-        verdict: 'Always compare total delivered cost—not just the shipping line—before adding filler items to hit a free-shipping threshold.',
-        meta_title: 'Free Shipping: What to Check at Checkout Before Ordering',
-        meta_description: 'Don’t overpay for “free” shipping. Learn how to check baked-in shipping markups, threshold math, marketplace exclusions, and return shipping traps.',
+        read_time: 3,
+        rating: null,
+        verdict: 'Compare final pre-tax totals across stores and watch for third-party seller shipping exclusions.',
+        meta_title: 'Free Shipping: What to Check at Checkout',
+        meta_description: 'How to compare delivered totals, check free shipping minimums, and watch for marketplace exclusions.',
         show_on_home: 1,
         sort_order: 2,
-        content: `## Make sure “free” really saves you money
+        content: `## Before paying at checkout
 
-“Free shipping” is one of retail’s strongest psychological triggers—shoppers will routinely spend **$18 extra** on filler items just to avoid paying a **$6 shipping fee**. Here is what to verify right before placing your order.
-
-### 1. Check whether shipping is baked into the item price
-
-Compare the exact item across two stores. A coffee grinder listed at **$34.99 with free shipping** isn’t a better deal than the exact same model listed at **$26.00 + $5.99 shipping** ($31.99 total). Always compare the **final pre-tax total**.
-
-### 2. Do the threshold math honestly
-
-If a store requires **$35** for free shipping and your cart sits at **$27** with a **$6.99** shipping fee:
-
-- Adding a $10 item you didn’t actually need costs **$37** ($10 extra out of pocket).
-- Simply paying the shipping fee costs **$33.99**—saving you real money and clutter.
-- Only pad a cart with **consumables you genuinely buy every month** (toothpaste, coffee filters, trash bags).
-
-### 3. Watch for third-party marketplace exclusions
-
-Many big-box websites advertise *"Free shipping over $35"* in the sitewide banner, yet **third-party sellers** operating on that same site set their own shipping rates and won’t qualify for store pickup.
-
-### 4. Verify return shipping rules too
-
-Free *outbound* shipping doesn’t guarantee free *return* shipping. Smaller specialty stores frequently deduct **$7.95 to $12.95** from your refund for return labels—especially on shoes, furniture, and oversized items.`
+1. Compare the final delivered total rather than looking only at the item subtotal.
+2. Check whether third-party marketplace items are excluded from sitewide free shipping banners.
+3. Review outbound and return shipping rules together.`
       },
       {
         title: 'Return policies: a checklist for online shoppers',
@@ -602,71 +559,29 @@ Free *outbound* shipping doesn’t guarantee free *return* shipping. Smaller spe
         excerpt: 'Know your options before you pay.',
         card_color: '#0d6553',
         card_label: 'Buying guide',
-        read_time: 5,
-        verdict: 'Check the return clock start date, restocking fees, and third-party seller rules before buying electronics, gifts, or seasonal gear.',
+        read_time: 4,
+        rating: null,
+        verdict: 'Check category exceptions, return shipping fees, and seller-specific rules before buying.',
         meta_title: 'Return Policies: A Checklist for Online Shoppers',
-        meta_description: 'A practical checklist for checking online store return policies: return windows, restocking fees, open-box penalties, and refund methods.',
+        meta_description: 'A practical checklist for checking return deadlines, electronics exceptions, and restocking rules.',
         show_on_home: 1,
         sort_order: 3,
-        content: `## Know your options before you pay
+        content: `## Five checks before buying
 
-Most online shopping frustration doesn’t happen at checkout—it happens two weeks later when something doesn’t fit, arrives damaged, or underperforms. Spend 30 seconds scanning these five policy points before clicking Buy.
-
-### 1. Does the clock start on order date or delivery date?
-
-A **15-day return policy** that starts on the *order date* leaves you only 8–10 days after standard shipping arrives. Look for stores that clearly count from the **delivery date**.
-
-### 2. Category exceptions (especially electronics!)
-
-Even stores with generous **90-day** general policies (like Walmart and Target) shorten returns dramatically on tech:
-
-- **TVs, laptops & cameras:** Often capped at **15 to 30 days**.
-- **Apple / cellular devices:** Frequently capped at **14 or 15 days**.
-- **Final sale / clearance:** Often **non-returnable** even if unopened.
-
-### 3. Watch out for restocking fees
-
-Before buying cameras, drones, monitors, or major appliances, search the store’s return FAQ for **"restocking fee."** Opening the factory seal on certain items can trigger a **10% to 15% deduction** unless the item is defective.
-
-### 4. Store credit vs. original payment method
-
-Confirm whether your refund returns to your **credit/debit card** or only issues a **store gift card / merchandise credit**. Some apparel and flash-sale sites charge a fee for card refunds while making store credit "free."
-
-### 5. Keep original packaging until you test thoroughly
-
-Don’t break down boxes or peel serial stickers during the first week. Many retailers require original UPC barcodes, manuals, and foam inserts for a full refund.`
+1. Check when the return window starts and ends.
+2. Look for shorter electronics or final-sale category exceptions.
+3. Confirm whether return shipping fees apply on oversized or large items.`
       }
     ];
 
-    for (const a of seedArticles) {
+    for (const a of initialArticles) {
       const info = insertArticle.run(
-        a.title,
-        a.slug,
-        a.type,
-        a.excerpt,
-        a.content,
-        a.store_id || null,
-        a.secondary_store_id || null,
-        a.card_color,
-        a.card_label,
-        '',
-        'SmartStore Editorial',
-        a.read_time || 5,
-        a.rating || null,
-        a.verdict || '',
-        JSON.stringify(a.pros || []),
-        JSON.stringify(a.cons || []),
-        JSON.stringify(a.comparison_rows || []),
-        a.meta_title || a.title,
-        a.meta_description || a.excerpt,
-        'published',
-        a.show_on_home ? 1 : 0,
-        a.is_featured_hero ? 1 : 0,
-        a.sort_order || 0,
-        0,
-        now,
-        now,
-        now
+        a.title, a.slug, a.type, a.excerpt, a.content, a.store_id || null, a.secondary_store_id || null,
+        a.card_color, a.card_label, '', 'Editorial Team', a.read_time || 4, a.rating ?? null,
+        a.verdict || '', JSON.stringify(a.pros || []), JSON.stringify(a.cons || []),
+        JSON.stringify(a.comparison_rows || []), a.meta_title || a.title, a.meta_description || a.excerpt,
+        'published', a.show_on_home ? 1 : 0, a.is_featured_hero ? 1 : 0, a.sort_order || 0, 0,
+        now, now, now
       );
       if (a.is_featured_hero) {
         featuredComparisonId = Number(info.lastInsertRowid);
@@ -677,7 +592,168 @@ Don’t break down boxes or peel serial stickers during the first week. Many ret
     featuredComparisonId = heroArt ? heroArt.id : null;
   }
 
-  // 6. Site Settings
+  // Always ensure the 4 requested blog comparison posts exist and show on both Home & Blog List
+  const requestedBlogPosts = [
+    {
+      title: 'Walmart vs Target: Which Is Better for Everyday Shopping?',
+      slug: 'walmart-vs-target',
+      type: 'blog',
+      excerpt: 'Walmart vs Target compared on price, style, groceries and membership.',
+      store_id: storeMap.walmart || null,
+      secondary_store_id: storeMap.target || null,
+      card_color: '#0d567e',
+      card_label: 'Walmart vs Target',
+      read_time: 3,
+      rating: null,
+      verdict: 'Choose Walmart to stretch your budget. Choose Target for a nicer browsing experience and stylish basics.',
+      meta_title: 'Walmart vs Target: Which Is Better for Everyday Shopping?',
+      meta_description: 'Walmart vs Target compared on price, style, groceries and membership.',
+      sort_order: 1,
+      content: `Walmart and Target both sell almost everything a home needs, but they suit different shoppers.
+
+| Store | Strength | Membership | Online |
+| --- | --- | --- | --- |
+| Walmart | Low everyday prices, wide range | Walmart+ | Large marketplace with outside sellers |
+| Target | Style and store brands | Target Circle 360 | More curated selection |
+
+### Price and groceries
+
+Walmart is usually the first stop for a tight budget and a big grocery list. Compare the exact item, since sales can change the winner.
+
+### Home and clothing
+
+Target is a good pick if design matters to you, with its own home and apparel labels.
+
+> **Watch out:** On Walmart.com, check whether Walmart or a third-party seller is selling the item, because terms can differ.`
+    },
+    {
+      title: 'Best Buy vs Newegg: Where Should You Buy Tech?',
+      slug: 'best-buy-vs-newegg',
+      type: 'blog',
+      excerpt: 'Best Buy vs Newegg for laptops, TVs and PC parts.',
+      store_id: storeMap['best-buy'] || null,
+      secondary_store_id: storeMap.newegg || null,
+      card_color: '#2a3c52',
+      card_label: 'Best Buy vs Newegg',
+      read_time: 3,
+      rating: null,
+      verdict: 'Best Buy for convenience and support. Newegg for building or upgrading a PC.',
+      meta_title: 'Best Buy vs Newegg: Where Should You Buy Tech?',
+      meta_description: 'Best Buy vs Newegg for laptops, TVs and PC parts.',
+      sort_order: 2,
+      content: `| Store | Strength | Physical stores | Help |
+| --- | --- | --- | --- |
+| Best Buy | TVs, laptops, appliances | Yes, across the US | Geek Squad services |
+| Newegg | PC parts and components | Mainly online | Specs, filters and buyer reviews |
+
+### For most buyers
+
+Best Buy lets you see a TV or laptop before buying and pick it up in store.
+
+### For PC builders
+
+Newegg's filters make it easier to compare processors, graphics cards and motherboards.
+
+> **Watch out:** Newegg also has marketplace sellers. Check the seller and return policy first.`
+    },
+    {
+      title: 'Wayfair vs IKEA: Which Is Better for Furniture?',
+      slug: 'wayfair-vs-ikea',
+      type: 'blog',
+      excerpt: 'Wayfair vs IKEA on style, assembly, range and delivery.',
+      store_id: storeMap.wayfair || null,
+      secondary_store_id: storeMap.ikea || null,
+      card_color: '#5b21b6',
+      card_label: 'Wayfair vs IKEA',
+      read_time: 3,
+      rating: null,
+      verdict: 'Wayfair for choice. IKEA for consistent designs you can see in person.',
+      meta_title: 'Wayfair vs IKEA: Which Is Better for Furniture?',
+      meta_description: 'Wayfair vs IKEA on style, assembly, range and delivery.',
+      sort_order: 3,
+      content: `| Store | Range | Try before buying | Assembly |
+| --- | --- | --- | --- |
+| Wayfair | Huge, many brands and styles | Limited physical stores | Varies by product |
+| IKEA | Focused in-house designs | Showrooms | Mostly flat-pack |
+
+### Style
+
+Wayfair suits people hunting for a specific look. IKEA suits simple, modern rooms and small spaces.
+
+### Quality
+
+Both vary by product. Read materials and dimensions, not only the photos.
+
+> **Watch out:** Large-item delivery and return costs can change the real price.`
+    },
+    {
+      title: 'Chewy vs Petco: Where Should Pet Parents Shop?',
+      slug: 'chewy-vs-petco',
+      type: 'blog',
+      excerpt: 'Chewy vs Petco on repeat delivery, stores and pet services.',
+      store_id: storeMap.chewy || null,
+      secondary_store_id: storeMap.petco || null,
+      card_color: '#0d6553',
+      card_label: 'Chewy vs Petco',
+      read_time: 3,
+      rating: null,
+      verdict: 'Chewy for hassle-free delivery. Petco for hands-on help.',
+      meta_title: 'Chewy vs Petco: Where Should Pet Parents Shop?',
+      meta_description: 'Chewy vs Petco on repeat delivery, stores and pet services.',
+      sort_order: 4,
+      content: `| Store | Strength | Repeat orders | In-person services |
+| --- | --- | --- | --- |
+| Chewy | Online convenience | Autoship | Limited vet care locations |
+| Petco | Stores plus online | Repeat Delivery | Grooming, training, vet services at many stores |
+
+### Food and supplies
+
+Chewy is handy for heavy bags delivered to your door on a schedule.
+
+### Services
+
+Petco makes sense if you want grooming or training and like to shop in person.
+
+> **Watch out:** First-order repeat-delivery discounts may not continue on later orders.`
+    }
+  ];
+
+  for (const post of requestedBlogPosts) {
+    const existingPost = db.prepare('SELECT id FROM articles WHERE slug = ?').get(post.slug);
+    if (!existingPost) {
+      insertArticle.run(
+        post.title,
+        post.slug,
+        post.type,
+        post.excerpt,
+        post.content,
+        post.store_id,
+        post.secondary_store_id,
+        post.card_color,
+        post.card_label,
+        '',
+        'Editorial Team',
+        post.read_time,
+        post.rating,
+        post.verdict,
+        '[]',
+        '[]',
+        '[]',
+        post.meta_title,
+        post.meta_description,
+        'published',
+        1,
+        0,
+        post.sort_order,
+        0,
+        now,
+        now,
+        now
+      );
+    }
+  }
+
+  // 6. Site Settings (dark palette defaults, zero invented contact email)
   const existingSite = getSetting('site');
   if (!existingSite) {
     setSetting('site', {
@@ -717,36 +793,55 @@ Don’t break down boxes or peel serial stickers during the first week. Many ret
       comparisonsSectionTitle: 'Store comparisons',
       comparisonsSectionLimit: 4,
       showBlogSection: true,
-      blogSectionTitle: 'Latest articles & deals',
-      blogSectionLimit: 6,
+      blogSectionTitle: 'Latest blog posts',
+      blogSectionLimit: 8,
       footerBg: '#050912',
-      footerNotice: 'As an Amazon Associate I earn from qualifying purchases.',
+      footerNotice: 'Disclosure: This site may contain affiliate links. We may earn a commission at no extra cost to you.',
       defaultMetaTitleSuffix: 'SmartStore Reviews',
-      defaultMetaDescription: 'Clear reviews, side-by-side store comparisons, and practical buying guides for online shoppers.',
+      defaultMetaDescription: 'Clear store comparisons and practical buying guides for online shoppers.',
       customHeadHtml: '',
-      contactEmail: 'editorial@smartstorereviews.com',
+      contactEmail: 'loopdailybuy@gmail.com',
       contactFormEnabled: true,
       newsletterEnabled: false,
-      newsletterTitle: 'Get weekly store & deal alerts',
-      newsletterSubtitle: 'Practical buying guides and policy updates straight to your inbox.'
+      newsletterTitle: 'Get weekly store updates',
+      newsletterSubtitle: 'Practical buying guides and store comparison updates straight to your inbox.'
     });
-  } else if (!existingSite.pageBg) {
-    setSetting('site', {
-      ...existingSite,
-      pageBg: '#090e1a',
-      cardBg: '#111a2e',
-      disclosureBg: '#050912',
-      disclosureTextColor: '#94a3b8',
-      heroBg: '#0f1c33',
-      heroCtaBg: '#f59e0b',
-      heroCtaColor: '#090e1a',
-      heroFeaturedBg: '#14223b',
-      heroFeaturedAccentColor: '#f59e0b',
-      footerBg: '#050912'
-    });
+  } else {
+    const nextSite = { ...existingSite };
+    let changed = false;
+    if (!nextSite.pageBg) {
+      Object.assign(nextSite, {
+        pageBg: '#090e1a',
+        cardBg: '#111a2e',
+        disclosureBg: '#050912',
+        disclosureTextColor: '#94a3b8',
+        heroBg: '#0f1c33',
+        heroCtaBg: '#f59e0b',
+        heroCtaColor: '#090e1a',
+        heroFeaturedBg: '#14223b',
+        heroFeaturedAccentColor: '#f59e0b',
+        footerBg: '#050912'
+      });
+      changed = true;
+    }
+    if (!nextSite.contactEmail || nextSite.contactEmail === 'editorial@smartstorereviews.com') {
+      nextSite.contactEmail = 'loopdailybuy@gmail.com';
+      changed = true;
+    }
+    if (nextSite.blogSectionTitle === 'Latest articles & deals') {
+      nextSite.blogSectionTitle = 'Latest blog posts';
+      changed = true;
+    }
+    if ((nextSite.blogSectionLimit || 0) < 8) {
+      nextSite.blogSectionLimit = 8;
+      changed = true;
+    }
+    if (changed) {
+      setSetting('site', nextSite);
+    }
   }
 
-  // 7. Static Pages (About, Affiliate Disclosure, Privacy Policy, Contact)
+  // 7. Static Pages (About, Affiliate Disclosure, Privacy Policy, Contact — no invented names/emails)
   const pageCount = db.prepare('SELECT COUNT(*) AS count FROM pages').get().count;
   if (pageCount === 0) {
     const insertPage = db.prepare(`
@@ -756,86 +851,79 @@ Don’t break down boxes or peel serial stickers during the first week. Many ret
 
     insertPage.run(
       'about',
-      'About SmartStore Reviews',
-      'Independent, practical evaluations of major online stores before you spend your money.',
-      `## Our mission
+      'About LoopBuy & SmartStore Reviews',
+      'Clear comparisons and practical shopping guides published by LoopBuy.',
+      `## About LoopBuy
 
-Shopping online shouldn’t feel like guessing. **SmartStore Reviews** exists to give everyday US shoppers clear, plain-English breakdowns of popular retailers—covering real pricing, shipping thresholds, return headaches, membership math, and customer support.
+**SmartStore Reviews** is operated by **LoopBuy**. We publish plain-language store comparisons and buying guides designed to help shoppers compare retailers on selection, delivery options, memberships, and return considerations before buying.
 
-### How we review stores
+### How our content is organized
 
-Every store review and buying guide focuses on the details that affect your wallet after checkout:
+- **Store comparisons:** Side-by-side overviews showing where different retailers fit best.
+- **Buying guides:** Practical checklists covering shipping totals, return windows, and marketplace seller checks.
+- **Official store links:** Direct outbound links to store websites so you can check current prices and policies directly on the retailer's site.
 
-- **Real total cost:** Everyday pricing, membership fees, and hidden shipping minimums.
-- **Delivery speed & reliability:** Standard shipping vs. store pickup and paid memberships.
-- **Return friction:** Window lengths, category exceptions, restocking fees, and drop-off convenience.
-- **Marketplace risk:** How easy it is to distinguish official store inventory from third-party sellers.
+### Transparency & contact
 
-### Editorial independence
-
-Some links on SmartStore Reviews are affiliate links, meaning we may earn a small commission if you purchase through them—at zero extra cost to you. Commissions never buy positive verdicts or higher store ratings.`,
-      'About SmartStore Reviews',
-      'Learn how SmartStore Reviews evaluates major US online retailers across pricing, delivery, returns, and support.',
+Some outbound links on this site may be affiliate links, meaning LoopBuy may earn a commission from qualifying purchases at no extra cost to you. Questions or corrections can be sent to [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or via our [Contact](/contact) page.`,
+      'About LoopBuy — SmartStore Reviews',
+      'About LoopBuy and how SmartStore Reviews organizes store comparisons and buying guides.',
       now
     );
 
     insertPage.run(
       'affiliate-disclosure',
       'Affiliate Disclosure',
-      'How SmartStore Reviews stays free to read and transparent about commissions.',
-      `## How we make money
+      'How outbound store links and commissions work for LoopBuy.',
+      `## Affiliate disclosure
 
-SmartStore Reviews participates in affiliate marketing programs designed to provide a means for editorial sites to earn advertising fees by linking to partner retailers.
+This website is operated by **LoopBuy** and may contain affiliate links. We may earn a commission at no extra cost to you if you click a store link and make a qualifying purchase.
 
-### What that means for you
+### What this means for readers
 
-- **No extra cost:** You pay the exact same price whether you visit a retailer directly or click a link on our site.
-- **Amazon Associates Disclosure:** As an Amazon Associate I earn from qualifying purchases.
-- **Other Retail Partners:** We may also earn commissions from qualifying purchases made at Walmart, Target, Best Buy, and additional retailers reviewed on this site.
+- **Same price for you:** Using a link on this site does not increase the price you pay at the store.
+- **Official retailer checkouts:** All purchases, shipping, and returns happen directly on the retailer's own website under their terms.
+- **Independent comparisons:** We highlight trade-offs, marketplace seller cautions, and policy details to help you choose what fits your needs.
 
-### Editorial standards
-
-Affiliate partnerships never dictate our scores, pros and cons, or buying advice. Whenever a retailer has short return windows, restocking fees, or restrictive membership rules, we highlight them clearly.`,
-      'Affiliate Disclosure — SmartStore Reviews',
-      'Full FTC affiliate disclosure and partner transparency statement for SmartStore Reviews.',
+If you have questions about our affiliate partnerships, contact **LoopBuy** at [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com).`,
+      'Affiliate Disclosure — LoopBuy',
+      'Affiliate disclosure for LoopBuy explaining how outbound store links and commissions work.',
       now
     );
 
     insertPage.run(
       'privacy-policy',
       'Privacy Policy',
-      'How we collect, use, and protect visitor information.',
+      'How LoopBuy handles visitor inquiries and basic site data.',
       `## Information we collect
 
-SmartStore Reviews respects your privacy and collects only the minimum information necessary to operate the website and answer reader inquiries.
+**LoopBuy** (operator of SmartStore Reviews) collects only the minimum information required to operate this website and respond to messages you choose to send.
 
-### 1. Contact inquiries & newsletter signups
+### 1. Contact messages & email signups
 
-When you submit a message through our Contact page or subscribe to email updates, we collect your name, email address, and message content solely to respond or deliver requested updates. We never sell or rent email lists to third parties.
+If you submit a message through our Contact page or email [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com), we store your name, email address, subject, and message so we can reply to your inquiry. We do not sell or rent email addresses to third parties.
 
-### 2. Affiliate link tracking & basic analytics
+### 2. Outbound store links
 
-When you click an outbound retailer link (\`/go/...\`), we log aggregate click counts and basic technical metadata (such as referring article and timestamp) to measure which guides are most helpful. Partner retailers may set cookies according to their own privacy policies once you leave our site.
+When you click an outbound store link (\`/go/...\`), we may log aggregate click counts and basic technical metadata (such as the referring article) before redirecting you to the store's website. External stores maintain their own privacy policies and cookies once you visit their sites.
 
-### 3. Your choices
+### 3. Questions or removal requests
 
-You may contact us at any time via the Contact page to request deletion of any inquiry or subscription record.`,
-      'Privacy Policy — SmartStore Reviews',
-      'Privacy policy for SmartStore Reviews explaining cookies, affiliate link redirects, and contact data.',
+You can email [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or use our [Contact](/contact) page at any time to ask questions about your inquiry data or request deletion.`,
+      'Privacy Policy — LoopBuy',
+      'Privacy policy for LoopBuy covering contact inquiries, outbound links, and cookies.',
       now
     );
 
     insertPage.run(
       'contact',
-      'Contact Us',
-      'Have a store you want us to review, a policy update tip, or a business inquiry?',
+      'Contact LoopBuy',
+      'Have a question, correction, or partnership inquiry? Reach out to LoopBuy below.',
       `## Get in touch
 
-We love hearing from readers. Send us a note using the form below if you spotted a store return policy change, want a specific retailer reviewed, or have a partnership question.
-
-Typical response time is **1–2 business days**.`,
-      'Contact SmartStore Reviews',
-      'Send feedback, store review requests, or partnership questions to SmartStore Reviews.',
+**LoopBuy** welcomes reader feedback, store policy corrections, and partnership inquiries. Send a message using the form below or email us directly.`,
+      'Contact LoopBuy — SmartStore Reviews',
+      'Contact LoopBuy with feedback, corrections, or store inquiries.',
       now
     );
   }

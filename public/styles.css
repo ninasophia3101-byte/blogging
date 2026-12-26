@@ -45,6 +45,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 a {
@@ -757,6 +758,46 @@ main.site-main {
   padding: 36px 44px 46px;
 }
 
+.post-disclosure {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 22px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-input);
+}
+
+.table-responsive table {
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  min-width: 480px;
+}
+
+.dual-cta-bar {
+  margin: 28px 0 6px;
+  padding: 20px 22px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
 .verdict-box {
   background: rgba(16, 185, 129, 0.08);
   border: 1px solid rgba(16, 185, 129, 0.25);
@@ -1244,5 +1285,18 @@ main.site-main {
 
   .header-trust-pills {
     display: none;
+  }
+
+  .main-nav {
+    gap: 12px 16px;
+  }
+
+  .dual-cta-bar .affiliate-cta-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .container {
+    padding: 0 16px;
   }
 }

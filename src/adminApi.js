@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, getSetting, setSetting, safeJsonParse, slugify, uploadsDir } from './db.js';
+import { updateStoreLinkEntry } from './storeLinks.js';
 import {
   requireAdmin,
   handleSessionStatus,
@@ -52,6 +53,7 @@ function syncStoreAffiliateLink(storeRow) {
   if (!storeRow?.affiliate_url || !storeRow?.affiliate_slug) return;
   const now = new Date().toISOString();
   const slug = slugify(storeRow.affiliate_slug);
+  updateStoreLinkEntry(slug, storeRow.name, storeRow.affiliate_url);
   const existingByStore = db.prepare('SELECT id, slug FROM affiliate_links WHERE store_id = ? ORDER BY id ASC LIMIT 1').get(storeRow.id);
   const slugConflict = db.prepare('SELECT id FROM affiliate_links WHERE slug = ?').get(slug);
 
@@ -184,13 +186,13 @@ router.post('/stores', (req, res) => {
     String(b.logo_url || ''),
     String(b.affiliate_url || ''),
     affiliateSlug,
-    String(b.cta_label || `Shop at ${name}`),
+    String(b.cta_label || `Check price at ${name}`),
     String(b.promo_badge || ''),
-    Number(b.rating ?? 4.5),
-    Number(b.price_rating ?? 4.5),
-    Number(b.shipping_rating ?? 4.5),
-    Number(b.returns_rating ?? 4.5),
-    Number(b.support_rating ?? 4.5),
+    Number(b.rating ?? 0),
+    Number(b.price_rating ?? 0),
+    Number(b.shipping_rating ?? 0),
+    Number(b.returns_rating ?? 0),
+    Number(b.support_rating ?? 0),
     String(b.shipping_summary || ''),
     String(b.returns_summary || ''),
     String(b.membership_name || ''),
@@ -494,6 +496,13 @@ router.put('/links/:id', (req, res) => {
   );
 
   const updated = db.prepare('SELECT * FROM affiliate_links WHERE id = ?').get(id);
+  if (updated?.store_id) {
+    const store = db.prepare('SELECT name, affiliate_slug FROM stores WHERE id = ?').get(updated.store_id);
+    if (store && store.affiliate_slug === updated.slug) {
+      db.prepare('UPDATE stores SET affiliate_url = ?, updated_at = ? WHERE id = ?').run(updated.destination_url, now, updated.store_id);
+      updateStoreLinkEntry(updated.slug, store.name, updated.destination_url);
+    }
+  }
   res.json({ ...updated, is_active: Boolean(updated.is_active) });
 });
 

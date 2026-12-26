@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{admin-dist/**,public/**,src/**}"
+      "includeFiles": "{admin-dist/**,public/**,src/**,store-links.json}"
     }
   },
   "rewrites": [

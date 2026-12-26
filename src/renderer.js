@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import { db } from './db.js';
+import { getStoreLinkEntry } from './storeLinks.js';
 
 marked.setOptions({
   gfm: true,
@@ -61,11 +62,11 @@ export function renderArticleContent(markdown, articleSlug = '') {
     let replacement = '';
     if (link) {
       const href = `/go/${encodeURIComponent(link.slug)}${articleSlug ? `?from=${encodeURIComponent(articleSlug)}` : ''}`;
-      const label = item.customLabel || link.cta_text || `Visit ${link.store_name || link.name}`;
+      const label = item.customLabel || link.cta_text || `Check price at ${link.store_name || link.name}`;
       const badge = link.store_promo ? `<span class="cta-badge">${escapeHtml(link.store_promo)}</span>` : '';
       const accent = /^#[0-9a-fA-F]{3,8}$/.test(link.store_color || '') ? link.store_color : '#0d2440';
-      const titleText = link.store_name ? `${link.store_name} — Official Storefront` : link.name;
-      const subText = link.store_tagline || link.notes || 'Check current pricing, shipping options, and live deals.';
+      const titleText = link.store_name || link.name;
+      const subText = link.store_tagline || link.notes || 'Visit the official store website.';
       replacement = `
         <aside class="affiliate-cta-box" style="--cta-accent: ${accent}">
           <div class="affiliate-cta-info">
@@ -73,27 +74,28 @@ export function renderArticleContent(markdown, articleSlug = '') {
             <div class="affiliate-cta-title">${escapeHtml(titleText)}</div>
             <p class="affiliate-cta-desc">${escapeHtml(subText)}</p>
           </div>
-          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="nofollow sponsored noopener">
+          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="sponsored nofollow noopener">
             ${escapeHtml(label)} &rarr;
           </a>
         </aside>
       `;
     } else {
       const store = db.prepare('SELECT * FROM stores WHERE slug = ? AND is_active = 1 LIMIT 1').get(item.slug);
-      if (store && store.affiliate_url) {
-        const href = store.affiliate_slug
-          ? `/go/${encodeURIComponent(store.affiliate_slug)}${articleSlug ? `?from=${encodeURIComponent(articleSlug)}` : ''}`
-          : sanitizeUrl(store.affiliate_url);
-        const label = item.customLabel || store.cta_label || `Shop at ${store.name}`;
-        const accent = /^#[0-9a-fA-F]{3,8}$/.test(store.color || '') ? store.color : '#0d2440';
+      const configStore = getStoreLinkEntry(item.slug);
+      if ((store && (store.affiliate_url || configStore?.url)) || configStore?.url) {
+        const slugVal = store?.affiliate_slug || store?.slug || item.slug;
+        const href = `/go/${encodeURIComponent(slugVal)}${articleSlug ? `?from=${encodeURIComponent(articleSlug)}` : ''}`;
+        const displayName = store?.name || configStore?.name || item.slug;
+        const label = item.customLabel || store?.cta_label || `Check price at ${displayName}`;
+        const accent = /^#[0-9a-fA-F]{3,8}$/.test(store?.color || '') ? store.color : '#0d2440';
         replacement = `
           <aside class="affiliate-cta-box" style="--cta-accent: ${accent}">
             <div class="affiliate-cta-info">
-              ${store.promo_badge ? `<span class="cta-badge">${escapeHtml(store.promo_badge)}</span>` : ''}
-              <div class="affiliate-cta-title">${escapeHtml(store.name)}</div>
-              <p class="affiliate-cta-desc">${escapeHtml(store.tagline)}</p>
+              ${store?.promo_badge ? `<span class="cta-badge">${escapeHtml(store.promo_badge)}</span>` : ''}
+              <div class="affiliate-cta-title">${escapeHtml(displayName)}</div>
+              <p class="affiliate-cta-desc">${escapeHtml(store?.tagline || 'Visit the official store website.')}</p>
             </div>
-            <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="nofollow sponsored noopener">
+            <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="sponsored nofollow noopener">
               ${escapeHtml(label)} &rarr;
             </a>
           </aside>
@@ -103,8 +105,11 @@ export function renderArticleContent(markdown, articleSlug = '') {
     html = html.replace(token, replacement);
   });
 
-  // Ensure external links open safely
-  html = html.replace(/<a href="(https?:\/\/[^"]+)"/gi, '<a href="$1" target="_blank" rel="nofollow sponsored noopener"');
+  // Wrap Markdown tables in a horizontal scroll container for mobile responsiveness
+  html = html.replace(/<table>([\s\S]*?)<\/table>/gi, '<div class="table-responsive"><table>$1</table></div>');
+
+  // Ensure external links open safely with required affiliate rel attributes
+  html = html.replace(/<a href="(https?:\/\/[^"]+)"/gi, '<a href="$1" target="_blank" rel="sponsored nofollow noopener"');
 
   return html;
 }

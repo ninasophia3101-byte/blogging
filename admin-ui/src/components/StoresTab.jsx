@@ -12,13 +12,13 @@ const EMPTY_STORE = {
   logo_url: '',
   affiliate_url: '',
   affiliate_slug: '',
-  cta_label: 'Shop Now',
+  cta_label: 'Check price at Store',
   promo_badge: '',
-  rating: 4.5,
-  price_rating: 4.5,
-  shipping_rating: 4.5,
-  returns_rating: 4.5,
-  support_rating: 4.5,
+  rating: 0,
+  price_rating: 0,
+  shipping_rating: 0,
+  returns_rating: 0,
+  support_rating: 0,
   shipping_summary: '',
   returns_summary: '',
   membership_name: '',
@@ -119,9 +119,11 @@ export default function StoresTab({ stores, onReload, notify, onQuickCreateRevie
                   <span style={{ fontSize: 11.5, opacity: 0.9 }}>{store.promo_badge}</span>
                 )}
               </div>
-              <span className="pill" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
-                {Number(store.rating || 4.5).toFixed(1)} / 5
-              </span>
+              {Number(store.rating) > 0 && (
+                <span className="pill" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
+                  {Number(store.rating).toFixed(1)} / 5
+                </span>
+              )}
             </div>
 
             <div className="store-admin-body">

@@ -37,16 +37,16 @@ export function renderArticleCard(article) {
     ? `style="--card-bg: ${bannerColor}; background-image: url('${escapeHtml(sanitizeUrl(article.featured_image))}')"`
     : `style="--card-bg: ${bannerColor}"`;
 
-  const ratingHtml = article.rating
+  const ratingHtml = Number(article.rating) > 0
     ? `<span class="card-rating-pill">&#9733; ${Number(article.rating).toFixed(1)}</span>`
     : '';
 
-  const readTimeText = `${Number(article.read_time || 5)} min read`;
-  const ctaCue = article.type === 'comparison'
+  const readTimeText = `${Number(article.read_time || 4)} min read`;
+  const ctaCue = article.type === 'comparison' || article.secondary_store_id
     ? 'Compare side by side &rarr;'
     : article.type === 'guide'
       ? 'Read guide &rarr;'
-      : 'Read review &rarr;';
+      : 'Read more &rarr;';
 
   return `
     <a class="article-card" href="/article/${encodeURIComponent(article.slug)}">
@@ -120,8 +120,8 @@ export function renderLayout({
           </button>
         </form>
         <div class="header-trust-pills" aria-hidden="true">
-          <span class="trust-chip">Independent US Store Audits</span>
-          <span class="trust-chip">Verified Return &amp; Shipping Data</span>
+          <span class="trust-chip">Store Comparisons</span>
+          <span class="trust-chip">Buying Guides</span>
         </div>
       </div>
     `
@@ -319,16 +319,16 @@ export function renderHomePage({
   const credibilityHtml = `
     <section class="credibility-strip" aria-label="Editorial standards">
       <div class="cred-item">
-        <strong>Real Price &amp; Fee Checks</strong>
-        <span>Every store review breaks down shipping minimums, membership math, and hidden fees.</span>
+        <strong>Side-by-Side Comparisons</strong>
+        <span>Clear summaries comparing store strengths, memberships, and online vs. in-store options.</span>
       </div>
       <div class="cred-item">
-        <strong>Return Policy Audits</strong>
-        <span>We verify return windows, category exceptions, and restocking penalties before you buy.</span>
+        <strong>Marketplace &amp; Policy Checks</strong>
+        <span>Practical reminders to check third-party sellers, delivery costs, and return terms before buying.</span>
       </div>
       <div class="cred-item">
-        <strong>Reader-First Transparency</strong>
-        <span>Clear affiliate disclosures and independent verdicts across every US retailer we cover.</span>
+        <strong>Transparent Disclosures</strong>
+        <span>Affiliate disclosures on every post and direct links to official store websites.</span>
       </div>
     </section>
   `;
@@ -348,10 +348,10 @@ export function renderArchivePage({ title, subtitle, articles, stores = [], empt
             <a class="article-card" href="/store/${encodeURIComponent(s.slug)}">
               <div class="card-banner" style="--card-bg: ${safeColor(s.color, '#112847')}">
                 <span class="card-banner-label">${escapeHtml(s.name)}</span>
-                <span class="card-rating-pill">${Number(s.rating || 4.5).toFixed(1)} / 5</span>
+                ${Number(s.rating) > 0 ? `<span class="card-rating-pill">&#9733; ${Number(s.rating).toFixed(1)}</span>` : ''}
               </div>
               <div class="card-body">
-                <h3 class="card-title">${escapeHtml(s.name)} Store Profile &amp; Deals</h3>
+                <h3 class="card-title">${escapeHtml(s.name)} Store Profile</h3>
                 <p class="card-excerpt">${escapeHtml(s.tagline || s.best_for)}</p>
               </div>
             </a>
@@ -455,22 +455,34 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
     `
     : '';
 
-  let primaryStoreCtaHtml = '';
-  if (store && (store.affiliate_slug || store.affiliate_url)) {
-    const href = store.affiliate_slug
-      ? `/go/${encodeURIComponent(store.affiliate_slug)}?from=${encodeURIComponent(article.slug)}`
-      : sanitizeUrl(store.affiliate_url);
-    primaryStoreCtaHtml = `
+  let storeButtonsHtml = '';
+  if (store && secondaryStore) {
+    const hrefA = `/go/${encodeURIComponent(store.affiliate_slug || store.slug)}?from=${encodeURIComponent(article.slug)}`;
+    const hrefB = `/go/${encodeURIComponent(secondaryStore.affiliate_slug || secondaryStore.slug)}?from=${encodeURIComponent(article.slug)}`;
+    storeButtonsHtml = `
+      <aside class="dual-cta-bar" aria-label="Check prices at compared stores">
+        <a class="affiliate-cta-btn" href="${escapeHtml(hrefA)}" target="_blank" rel="sponsored nofollow noopener">
+          Check price at ${escapeHtml(store.name)} &rarr;
+        </a>
+        <a class="affiliate-cta-btn" href="${escapeHtml(hrefB)}" target="_blank" rel="sponsored nofollow noopener">
+          Check price at ${escapeHtml(secondaryStore.name)} &rarr;
+        </a>
+      </aside>
+    `;
+  } else if (store && (store.affiliate_slug || store.affiliate_url)) {
+    const href = `/go/${encodeURIComponent(store.affiliate_slug || store.slug)}?from=${encodeURIComponent(article.slug)}`;
+    const ratingSuffix = Number(store.rating) > 0 ? ` (${Number(store.rating).toFixed(1)} / 5)` : '';
+    storeButtonsHtml = `
       <aside class="affiliate-cta-box" style="--cta-accent: ${safeColor(store.color, '#0d2440')}">
         <div class="affiliate-cta-info">
           ${store.promo_badge ? `<span class="cta-badge">${escapeHtml(store.promo_badge)}</span>` : ''}
-          <div class="affiliate-cta-title">${escapeHtml(store.name)} (${Number(store.rating || 4.5).toFixed(1)} / 5)</div>
+          <div class="affiliate-cta-title">${escapeHtml(store.name)}${escapeHtml(ratingSuffix)}</div>
           <p class="affiliate-cta-desc">${escapeHtml(store.best_for || store.tagline)}</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <a class="nav-link" href="/store/${encodeURIComponent(store.slug)}" style="font-size:13.5px;">Full store profile</a>
-          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="nofollow sponsored noopener">
-            ${escapeHtml(store.cta_label || `Visit ${store.name}`)} &rarr;
+          <a class="nav-link" href="/store/${encodeURIComponent(store.slug)}" style="font-size:13.5px;">Store profile</a>
+          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="sponsored nofollow noopener">
+            Check price at ${escapeHtml(store.name)} &rarr;
           </a>
         </div>
       </aside>
@@ -506,27 +518,28 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
         <div class="article-hero-inner">
           <div class="article-badge-row">
             <span class="article-type-pill">${escapeHtml(article.card_label || typeLabel(article.type))}</span>
-            ${article.rating ? `<span class="article-score-pill">Rating: ${Number(article.rating).toFixed(1)} / 5</span>` : ''}
+            ${Number(article.rating) > 0 ? `<span class="article-score-pill">Rating: ${Number(article.rating).toFixed(1)} / 5</span>` : ''}
           </div>
           <h1 class="article-detail-title">${escapeHtml(article.title)}</h1>
           ${article.excerpt ? `<p class="article-detail-excerpt">${escapeHtml(article.excerpt)}</p>` : ''}
           <div class="article-byline">
-            <span>By ${escapeHtml(article.author || 'SmartStore Editorial')}</span>
+            <span>By ${escapeHtml(article.author || 'Editorial Team')}</span>
             <span>&bull;</span>
-            <span>${Number(article.read_time || 5)} min read</span>
+            <span>${Number(article.read_time || 4)} min read</span>
             ${article.updated_at ? `<span>&bull;</span><span>Updated ${escapeHtml(formatDate(article.updated_at))}</span>` : ''}
           </div>
         </div>
       </header>
 
       <div class="article-body-wrap">
-        ${verdictHtml}
-        ${matrixHtml}
-        ${prosConsHtml}
-        ${primaryStoreCtaHtml}
+        <p class="post-disclosure">Disclosure: This post may contain affiliate links. We may earn a commission at no extra cost to you.</p>
         <div class="prose">
           ${bodyContentHtml}
         </div>
+        ${matrixHtml}
+        ${prosConsHtml}
+        ${verdictHtml}
+        ${storeButtonsHtml}
       </div>
     </article>
 
@@ -538,15 +551,14 @@ export function renderStoreDetailPage({ store, articles }) {
   const heroColor = safeColor(store.color, '#112847');
   const pros = safeJsonParse(store.pros, []);
   const cons = safeJsonParse(store.cons, []);
-  const ctaHref = store.affiliate_slug
-    ? `/go/${encodeURIComponent(store.affiliate_slug)}?from=store-${encodeURIComponent(store.slug)}`
-    : sanitizeUrl(store.affiliate_url);
+  const ctaHref = `/go/${encodeURIComponent(store.affiliate_slug || store.slug)}?from=store-${encodeURIComponent(store.slug)}`;
+  const hasRatings = Number(store.rating) > 0;
 
   return `
     <div class="breadcrumb">
       <a href="/">Home</a>
       <span>/</span>
-      <a href="/reviews">Stores &amp; Reviews</a>
+      <a href="/stores">Stores</a>
       <span>/</span>
       <span>${escapeHtml(store.name)}</span>
     </div>
@@ -556,38 +568,41 @@ export function renderStoreDetailPage({ store, articles }) {
         <div class="article-hero-inner">
           <div class="article-badge-row">
             <span class="article-type-pill">Store Profile</span>
-            <span class="article-score-pill">Overall ${Number(store.rating || 4.5).toFixed(1)} / 5</span>
+            ${hasRatings ? `<span class="article-score-pill">Overall ${Number(store.rating).toFixed(1)} / 5</span>` : ''}
             ${store.promo_badge ? `<span class="article-type-pill">${escapeHtml(store.promo_badge)}</span>` : ''}
           </div>
           <h1 class="article-detail-title">${escapeHtml(store.name)}</h1>
           ${store.tagline ? `<p class="article-detail-excerpt">${escapeHtml(store.tagline)}</p>` : ''}
           ${(store.affiliate_url || store.affiliate_slug) ? `
-            <a class="hero-cta-btn" href="${escapeHtml(ctaHref)}" target="_blank" rel="nofollow sponsored noopener">
-              ${escapeHtml(store.cta_label || `Shop at ${store.name}`)} &rarr;
+            <a class="hero-cta-btn" href="${escapeHtml(ctaHref)}" target="_blank" rel="sponsored nofollow noopener">
+              Check price at ${escapeHtml(store.name)} &rarr;
             </a>
           ` : ''}
         </div>
       </header>
 
       <div class="article-body-wrap">
-        <div class="store-metrics-grid">
-          <div class="metric-tile">
-            <div class="metric-label">Pricing</div>
-            <div class="metric-value">${Number(store.price_rating || 4.5).toFixed(1)} / 5</div>
+        <p class="post-disclosure">Disclosure: This post may contain affiliate links. We may earn a commission at no extra cost to you.</p>
+        ${hasRatings ? `
+          <div class="store-metrics-grid">
+            <div class="metric-tile">
+              <div class="metric-label">Pricing</div>
+              <div class="metric-value">${Number(store.price_rating).toFixed(1)} / 5</div>
+            </div>
+            <div class="metric-tile">
+              <div class="metric-label">Shipping</div>
+              <div class="metric-value">${Number(store.shipping_rating).toFixed(1)} / 5</div>
+            </div>
+            <div class="metric-tile">
+              <div class="metric-label">Returns</div>
+              <div class="metric-value">${Number(store.returns_rating).toFixed(1)} / 5</div>
+            </div>
+            <div class="metric-tile">
+              <div class="metric-label">Support</div>
+              <div class="metric-value">${Number(store.support_rating).toFixed(1)} / 5</div>
+            </div>
           </div>
-          <div class="metric-tile">
-            <div class="metric-label">Shipping</div>
-            <div class="metric-value">${Number(store.shipping_rating || 4.5).toFixed(1)} / 5</div>
-          </div>
-          <div class="metric-tile">
-            <div class="metric-label">Returns</div>
-            <div class="metric-value">${Number(store.returns_rating || 4.5).toFixed(1)} / 5</div>
-          </div>
-          <div class="metric-tile">
-            <div class="metric-label">Support</div>
-            <div class="metric-value">${Number(store.support_rating || 4.5).toFixed(1)} / 5</div>
-          </div>
-        </div>
+        ` : ''}
 
         ${store.best_for ? `
           <div class="verdict-box">
@@ -682,7 +697,7 @@ export function renderSearchPage({ query, articles, stores }) {
             <a class="article-card" href="/store/${encodeURIComponent(s.slug)}">
               <div class="card-banner" style="--card-bg: ${safeColor(s.color, '#112847')}">
                 <span class="card-banner-label">${escapeHtml(s.name)}</span>
-                <span class="card-rating-pill">${Number(s.rating || 4.5).toFixed(1)} / 5</span>
+                ${Number(s.rating) > 0 ? `<span class="card-rating-pill">&#9733; ${Number(s.rating).toFixed(1)}</span>` : ''}
               </div>
               <div class="card-body">
                 <h3 class="card-title">${escapeHtml(s.name)}</h3>
@@ -707,10 +722,13 @@ export function renderSearchPage({ query, articles, stores }) {
 
 export function renderStaticPage({ page, site, contactStatus = '' }) {
   const showContactForm = page.slug === 'contact' && site.contactFormEnabled !== false;
+  const emailNote = page.slug === 'contact' && site.contactEmail
+    ? `<p style="margin-top:12px;">Direct email: <a href="mailto:${escapeHtml(site.contactEmail)}">${escapeHtml(site.contactEmail)}</a></p>`
+    : '';
   let formHtml = '';
   if (showContactForm) {
     const statusHtml = contactStatus === 'sent'
-      ? `<div class="alert-banner alert-success">Thank you! Your message has been received and saved for our editorial team.</div>`
+      ? `<div class="alert-banner alert-success">Thank you! Your message has been received.</div>`
       : contactStatus === 'error'
         ? `<div class="alert-banner alert-error">Please fill in your name, a valid email, and your message.</div>`
         : '';
@@ -722,7 +740,7 @@ export function renderStaticPage({ page, site, contactStatus = '' }) {
           <div class="form-grid">
             <div class="form-field">
               <label for="contact-name">Your name</label>
-              <input id="contact-name" type="text" name="name" required placeholder="Alex Morgan" />
+              <input id="contact-name" type="text" name="name" required placeholder="Enter your name" />
             </div>
             <div class="form-field">
               <label for="contact-email">Email address</label>
@@ -731,7 +749,7 @@ export function renderStaticPage({ page, site, contactStatus = '' }) {
           </div>
           <div class="form-field">
             <label for="contact-subject">Subject</label>
-            <input id="contact-subject" type="text" name="subject" placeholder="Store review request or policy update" />
+            <input id="contact-subject" type="text" name="subject" placeholder="Question or store correction" />
           </div>
           <div class="form-field">
             <label for="contact-message">Message</label>
@@ -754,6 +772,7 @@ export function renderStaticPage({ page, site, contactStatus = '' }) {
         ${page.subtitle ? `<p class="page-subtitle" style="margin-bottom:26px">${escapeHtml(page.subtitle)}</p>` : ''}
         <div class="prose">
           ${renderArticleContent(page.content, page.slug)}
+          ${emailNote}
         </div>
         ${formHtml}
       </div>
