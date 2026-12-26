@@ -33,9 +33,9 @@ export function renderArticleCard(article) {
   const bannerColor = safeColor(article.card_color || article.store_color, '#0d6553');
   const label = article.card_label || article.store_name || typeLabel(article.type);
   const hasImg = Boolean(article.featured_image);
-  const bannerStyle = hasImg
-    ? `style="--card-bg: ${bannerColor}; background-image: url('${escapeHtml(sanitizeUrl(article.featured_image))}')"`
-    : `style="--card-bg: ${bannerColor}"`;
+  const imgHtml = hasImg
+    ? `<img class="card-banner-img" src="${escapeHtml(sanitizeUrl(article.featured_image))}" alt="${escapeHtml(article.title)}" loading="lazy" />`
+    : '';
 
   const ratingHtml = Number(article.rating) > 0
     ? `<span class="card-rating-pill">&#9733; ${Number(article.rating).toFixed(1)}</span>`
@@ -50,7 +50,8 @@ export function renderArticleCard(article) {
 
   return `
     <a class="article-card" href="/article/${encodeURIComponent(article.slug)}">
-      <div class="card-banner ${hasImg ? 'has-image' : ''}" ${bannerStyle}>
+      <div class="card-banner ${hasImg ? 'has-image' : ''}" style="--card-bg: ${bannerColor}">
+        ${imgHtml}
         <span class="card-banner-label">${escapeHtml(label)}</span>
         ${ratingHtml}
       </div>
@@ -229,15 +230,38 @@ export function renderHomePage({
 
   const heroHtml = `
     <section class="hero-card" style="--hero-bg: ${heroBg}">
-      <div class="hero-eyebrow">Smart Shopping Intelligence</div>
-      <h1 class="hero-title">${escapeHtml(site.heroHeadline || 'Shop with confidence.')}</h1>
-      <p class="hero-subtitle">${escapeHtml(site.heroSubtitle || '')}</p>
-      <div class="hero-actions">
-        ${site.heroCtaText ? `<a class="hero-cta-btn" href="${escapeHtml(sanitizeUrl(site.heroCtaUrl, '/reviews'))}" style="--hero-cta-bg: ${ctaBg}; --hero-cta-color: ${ctaColor}">${escapeHtml(site.heroCtaText)} &rarr;</a>` : ''}
-        <a class="hero-secondary-btn" href="/stores">Browse Store Directory</a>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <div class="hero-eyebrow">Smart Shopping Intelligence</div>
+          <h1 class="hero-title">${escapeHtml(site.heroHeadline || 'Shop with confidence.')}</h1>
+          <p class="hero-subtitle">${escapeHtml(site.heroSubtitle || '')}</p>
+          <div class="hero-actions">
+            ${site.heroCtaText ? `<a class="hero-cta-btn" href="${escapeHtml(sanitizeUrl(site.heroCtaUrl, '/reviews'))}" style="--hero-cta-bg: ${ctaBg}; --hero-cta-color: ${ctaColor}">${escapeHtml(site.heroCtaText)} &rarr;</a>` : ''}
+            <a class="hero-secondary-btn" href="/blog">Read Blog Comparisons</a>
+          </div>
+          ${featuredBoxHtml}
+        </div>
+        <div class="hero-visual-col">
+          <div class="hero-visual-frame">
+            <img src="/images/hero-shopping.jpg" alt="Everyday tech, home goods, and delivery packages" />
+            <div class="hero-visual-caption">
+              <span>Store Comparisons &amp; Buying Guides</span>
+              <strong>Published by LoopBuy</strong>
+            </div>
+          </div>
+        </div>
       </div>
-      ${featuredBoxHtml}
     </section>
+
+    <nav class="topic-strip" aria-label="Browse topics">
+      <a class="topic-pill active" href="/blog">All Blog Posts</a>
+      <a class="topic-pill" href="/article/walmart-vs-target">Everyday Shopping</a>
+      <a class="topic-pill" href="/article/best-buy-vs-newegg">Tech &amp; PC Parts</a>
+      <a class="topic-pill" href="/article/wayfair-vs-ikea">Furniture &amp; Home</a>
+      <a class="topic-pill" href="/article/chewy-vs-petco">Pet Supplies</a>
+      <a class="topic-pill" href="/guides">Buying Guides</a>
+      <a class="topic-pill" href="/stores">Stores Directory</a>
+    </nav>
   `;
 
   const reviewsHtml = reviews.length
@@ -333,7 +357,7 @@ export function renderHomePage({
     </section>
   `;
 
-  return `${heroHtml}${reviewsHtml}${guidesHtml}${comparisonsHtml}${blogsHtml}${credibilityHtml}${newsletterHtml}`;
+  return `${heroHtml}${blogsHtml}${reviewsHtml}${guidesHtml}${comparisonsHtml}${credibilityHtml}${newsletterHtml}`;
 }
 
 export function renderArchivePage({ title, subtitle, articles, stores = [], emptyText = 'No articles published yet.' }) {
@@ -491,6 +515,55 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
 
   const bodyContentHtml = renderArticleContent(article.content, article.slug);
 
+  const leadImageHtml = hasImg
+    ? `
+      <figure class="article-lead-figure">
+        <img src="${escapeHtml(sanitizeUrl(article.featured_image))}" alt="${escapeHtml(article.title)}" />
+      </figure>
+    `
+    : '';
+
+  const sidebarStores = [store, secondaryStore].filter(Boolean);
+  const sidebarStoreCards = sidebarStores.map((s) => {
+    const sHref = `/go/${encodeURIComponent(s.affiliate_slug || s.slug)}?from=${encodeURIComponent(article.slug)}`;
+    return `
+      <div class="sidebar-store-item">
+        <div class="sidebar-store-head">
+          <span class="sidebar-store-dot" style="background:${safeColor(s.color, '#10b981')}"></span>
+          <strong>${escapeHtml(s.name)}</strong>
+        </div>
+        ${s.tagline ? `<p class="sidebar-store-desc">${escapeHtml(s.tagline)}</p>` : ''}
+        <div class="sidebar-store-actions">
+          <a class="affiliate-cta-btn sidebar-cta-full" href="${escapeHtml(sHref)}" target="_blank" rel="sponsored nofollow noopener">
+            Check price at ${escapeHtml(s.name)} &rarr;
+          </a>
+          <a class="sidebar-profile-link" href="/store/${encodeURIComponent(s.slug)}">Store overview</a>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const sidebarHtml = `
+    <aside class="article-sidebar" aria-label="Quick store links">
+      ${sidebarStores.length ? `
+        <div class="sidebar-card">
+          <div class="sidebar-card-title">${sidebarStores.length > 1 ? 'Stores in this comparison' : 'Store quick link'}</div>
+          ${sidebarStoreCards}
+        </div>
+      ` : ''}
+      <div class="sidebar-card">
+        <div class="sidebar-card-title">Published by LoopBuy</div>
+        <p class="sidebar-note">Side-by-side store comparisons and practical shopping checklists. Always verify current prices and return terms directly on the store&rsquo;s site.</p>
+        <div class="sidebar-nav-list">
+          <a href="/blog">All blog posts &rarr;</a>
+          <a href="/guides">Buying guides &rarr;</a>
+          <a href="/affiliate-disclosure">Affiliate disclosure &rarr;</a>
+          <a href="/contact">Contact LoopBuy &rarr;</a>
+        </div>
+      </div>
+    </aside>
+  `;
+
   const relatedHtml = relatedArticles.length
     ? `
       <section class="content-section" style="margin-top: 48px;">
@@ -513,35 +586,47 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
       <span>${escapeHtml(article.title)}</span>
     </div>
 
-    <article class="article-layout">
-      <header class="article-hero-banner ${hasImg ? 'has-image' : ''}" ${heroStyle}>
-        <div class="article-hero-inner">
-          <div class="article-badge-row">
-            <span class="article-type-pill">${escapeHtml(article.card_label || typeLabel(article.type))}</span>
-            ${Number(article.rating) > 0 ? `<span class="article-score-pill">Rating: ${Number(article.rating).toFixed(1)} / 5</span>` : ''}
+    <div class="article-shell-grid">
+      <article class="article-layout">
+        <header class="article-hero-banner" style="--article-color: ${heroColor}">
+          <div class="article-hero-inner">
+            <div class="article-badge-row">
+              <span class="article-type-pill">${escapeHtml(article.card_label || typeLabel(article.type))}</span>
+              ${Number(article.rating) > 0 ? `<span class="article-score-pill">Rating: ${Number(article.rating).toFixed(1)} / 5</span>` : ''}
+            </div>
+            <h1 class="article-detail-title">${escapeHtml(article.title)}</h1>
+            ${article.excerpt ? `<p class="article-detail-excerpt">${escapeHtml(article.excerpt)}</p>` : ''}
+            <div class="article-byline">
+              <span>Published by LoopBuy</span>
+              <span>&bull;</span>
+              <span>${Number(article.read_time || 4)} min read</span>
+              ${article.updated_at ? `<span>&bull;</span><span>Updated ${escapeHtml(formatDate(article.updated_at))}</span>` : ''}
+            </div>
           </div>
-          <h1 class="article-detail-title">${escapeHtml(article.title)}</h1>
-          ${article.excerpt ? `<p class="article-detail-excerpt">${escapeHtml(article.excerpt)}</p>` : ''}
-          <div class="article-byline">
-            <span>By ${escapeHtml(article.author || 'Editorial Team')}</span>
-            <span>&bull;</span>
-            <span>${Number(article.read_time || 4)} min read</span>
-            ${article.updated_at ? `<span>&bull;</span><span>Updated ${escapeHtml(formatDate(article.updated_at))}</span>` : ''}
-          </div>
-        </div>
-      </header>
+        </header>
 
-      <div class="article-body-wrap">
-        <p class="post-disclosure">Disclosure: This post may contain affiliate links. We may earn a commission at no extra cost to you.</p>
-        <div class="prose">
-          ${bodyContentHtml}
+        <div class="article-body-wrap">
+          <p class="post-disclosure">Disclosure: This post may contain affiliate links. We may earn a commission at no extra cost to you.</p>
+          ${leadImageHtml}
+          <div class="prose">
+            ${bodyContentHtml}
+          </div>
+          ${matrixHtml}
+          ${prosConsHtml}
+          ${verdictHtml}
+          ${storeButtonsHtml}
+
+          <div class="author-eeat-box">
+            <div>
+              <strong>Published by LoopBuy</strong>
+              <p>Plain-language retail comparisons and buying guides. Have a correction or feedback? <a href="/contact">Contact us</a> or read our <a href="/affiliate-disclosure">Affiliate Disclosure</a>.</p>
+            </div>
+          </div>
         </div>
-        ${matrixHtml}
-        ${prosConsHtml}
-        ${verdictHtml}
-        ${storeButtonsHtml}
-      </div>
-    </article>
+      </article>
+
+      ${sidebarHtml}
+    </div>
 
     ${relatedHtml}
   `;

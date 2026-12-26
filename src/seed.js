@@ -577,7 +577,7 @@ With physical stores across the US, Best Buy allows buyers to compare displays i
     for (const a of initialArticles) {
       const info = insertArticle.run(
         a.title, a.slug, a.type, a.excerpt, a.content, a.store_id || null, a.secondary_store_id || null,
-        a.card_color, a.card_label, '', 'Editorial Team', a.read_time || 4, a.rating ?? null,
+        a.card_color, a.card_label, a.featured_image || '', 'LoopBuy', a.read_time || 4, a.rating ?? null,
         a.verdict || '', JSON.stringify(a.pros || []), JSON.stringify(a.cons || []),
         JSON.stringify(a.comparison_rows || []), a.meta_title || a.title, a.meta_description || a.excerpt,
         'published', a.show_on_home ? 1 : 0, a.is_featured_hero ? 1 : 0, a.sort_order || 0, 0,
@@ -731,8 +731,8 @@ Petco makes sense if you want grooming or training and like to shop in person.
         post.secondary_store_id,
         post.card_color,
         post.card_label,
-        '',
-        'Editorial Team',
+        post.featured_image || '',
+        'LoopBuy',
         post.read_time,
         post.rating,
         post.verdict,
@@ -751,6 +751,26 @@ Petco makes sense if you want grooming or training and like to shop in person.
         now
       );
     }
+  }
+
+  // Ensure seeded & comparison posts have editorial product images assigned if empty
+  const defaultImages = {
+    'walmart-vs-target': '/images/walmart-vs-target.jpg',
+    'best-buy-vs-newegg': '/images/best-buy-vs-newegg.jpg',
+    'wayfair-vs-ikea': '/images/wayfair-vs-ikea.jpg',
+    'chewy-vs-petco': '/images/chewy-vs-petco.jpg',
+    'amazon-vs-walmart': '/images/hero-shopping.jpg',
+    'amazon-review': '/images/retail-essentials.jpg',
+    'walmart-review': '/images/walmart-vs-target.jpg',
+    'target-review': '/images/wayfair-vs-ikea.jpg',
+    'best-buy-review': '/images/best-buy-vs-newegg.jpg',
+    'how-to-spot-fake-reviews': '/images/hero-shopping.jpg',
+    'free-shipping-checklist': '/images/guide-shipping.jpg',
+    'return-policies-checklist': '/images/retail-essentials.jpg'
+  };
+  const setImgStmt = db.prepare("UPDATE articles SET featured_image = ? WHERE slug = ? AND (featured_image IS NULL OR featured_image = '')");
+  for (const [slug, imgPath] of Object.entries(defaultImages)) {
+    setImgStmt.run(imgPath, slug);
   }
 
   // 6. Site Settings (dark palette defaults, zero invented contact email)
