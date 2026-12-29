@@ -73,7 +73,8 @@ db.exec(`
     card_color TEXT NOT NULL DEFAULT '#0d6553',
     card_label TEXT NOT NULL DEFAULT '',
     featured_image TEXT NOT NULL DEFAULT '',
-    author TEXT NOT NULL DEFAULT 'SmartStore Editorial',
+    video_url TEXT NOT NULL DEFAULT '',
+    author TEXT NOT NULL DEFAULT 'LoopBuy',
     read_time INTEGER NOT NULL DEFAULT 5,
     rating REAL,
     verdict TEXT NOT NULL DEFAULT '',
@@ -145,7 +146,23 @@ db.exec(`
     email TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+    author_name TEXT NOT NULL,
+    body TEXT NOT NULL,
+    reply TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL
+  );
 `);
+
+// Safe column migration for existing SQLite databases
+const articleCols = db.prepare('PRAGMA table_info(articles)').all().map((c) => c.name);
+if (!articleCols.includes('video_url')) {
+  db.exec("ALTER TABLE articles ADD COLUMN video_url TEXT NOT NULL DEFAULT ''");
+}
 
 export function hashPin(pin, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(String(pin), salt, 64).toString('hex');

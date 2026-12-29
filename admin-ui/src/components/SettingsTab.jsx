@@ -128,6 +128,48 @@ export default function SettingsTab({ siteSettings, onReload, notify, onLogout }
           <small>Injects https://s.skimresources.com/js/&lt;code&gt;.skimlinks.js before &lt;/body&gt; on all public pages.</small>
         </div>
 
+        <div className="two-col">
+          <div className="field">
+            <label>YouTube Channel URL (optional)</label>
+            <input
+              className="input"
+              value={form.youtubeUrl || ''}
+              onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
+              placeholder="https://www.youtube.com/@yourchannel"
+            />
+          </div>
+          <div className="field">
+            <label>Instagram Profile URL (optional)</label>
+            <input
+              className="input"
+              value={form.instagramUrl || ''}
+              onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
+              placeholder="https://www.instagram.com/yourhandle"
+            />
+          </div>
+        </div>
+
+        <div className="two-col">
+          <div className="field">
+            <label>TikTok Profile URL (optional)</label>
+            <input
+              className="input"
+              value={form.tiktokUrl || ''}
+              onChange={(e) => setForm({ ...form, tiktokUrl: e.target.value })}
+              placeholder="https://www.tiktok.com/@yourhandle"
+            />
+          </div>
+          <div className="field">
+            <label>Pinterest Profile URL (optional)</label>
+            <input
+              className="input"
+              value={form.pinterestUrl || ''}
+              onChange={(e) => setForm({ ...form, pinterestUrl: e.target.value })}
+              placeholder="https://www.pinterest.com/yourhandle"
+            />
+          </div>
+        </div>
+
         <div className="field">
           <label>Custom Head HTML (Google Analytics, Search Console, or Affiliate Verification Tags)</label>
           <textarea

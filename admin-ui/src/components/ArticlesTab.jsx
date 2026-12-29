@@ -15,7 +15,8 @@ const EMPTY_ARTICLE = {
   card_color: '#0d6553',
   card_label: 'Article',
   featured_image: '',
-  author: 'SmartStore Editorial',
+  video_url: '',
+  author: 'LoopBuy',
   read_time: 5,
   rating: '',
   verdict: '',
@@ -513,7 +514,7 @@ export default function ArticlesTab({
                       className="input"
                       value={editing.featured_image}
                       onChange={(e) => setEditing({ ...editing, featured_image: e.target.value })}
-                      placeholder="/uploads/... or https://..."
+                      placeholder="/images/... or /uploads/..."
                     />
                     <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
                       <Upload size={14} /> {uploading ? '...' : 'Upload'}
@@ -521,6 +522,17 @@ export default function ArticlesTab({
                     </label>
                   </div>
                 </div>
+              </div>
+
+              <div className="field">
+                <label>Video URL (YouTube, YouTube Shorts, Vimeo, or TikTok — optional)</label>
+                <input
+                  className="input"
+                  value={editing.video_url || ''}
+                  onChange={(e) => setEditing({ ...editing, video_url: e.target.value })}
+                  placeholder="https://www.youtube.com/watch?v=... or https://www.tiktok.com/@.../video/..."
+                />
+                <small>Automatically embeds a responsive video player at the top of this post.</small>
               </div>
 
               <div className="three-col">

@@ -52,6 +52,8 @@ export function renderArticleCard(article) {
     : '';
 
   const readTimeText = `${Number(article.read_time || 4)} min read`;
+  const pubDate = formatDate(article.published_at || article.created_at);
+  const metaLeft = pubDate ? `${pubDate} &bull; ${readTimeText}` : readTimeText;
   const ctaCue = article.type === 'comparison' || article.secondary_store_id
     ? 'Compare side by side &rarr;'
     : article.type === 'guide'
@@ -69,7 +71,7 @@ export function renderArticleCard(article) {
         <h3 class="card-title">${escapeHtml(article.title)}</h3>
         <p class="card-excerpt">${escapeHtml(article.excerpt)}</p>
         <div class="card-meta-row">
-          <span>${escapeHtml(readTimeText)}</span>
+          <span>${metaLeft}</span>
           <span class="card-read-arrow">${ctaCue}</span>
         </div>
       </div>
@@ -175,6 +177,17 @@ export function renderLayout({
   };
   const jsonLdBlock = JSON.stringify(schemaJson || defaultSchema).replace(/</g, '\\u003c');
 
+  const socialChannels = [
+    ['YouTube', site.youtubeUrl],
+    ['Instagram', site.instagramUrl],
+    ['TikTok', site.tiktokUrl],
+    ['Pinterest', site.pinterestUrl]
+  ].filter(([, u]) => Boolean(String(u || '').trim()));
+
+  const socialLinksHtml = socialChannels.length
+    ? `<div class="footer-social-row">${socialChannels.map(([label, url]) => `<a class="social-pill" href="${escapeHtml(sanitizeUrl(url))}" target="_blank" rel="noopener">${escapeHtml(label)}</a>`).join('')}</div>`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -184,6 +197,7 @@ export function renderLayout({
   <meta name="description" content="${escapeHtml(description)}" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="${escapeHtml(resolvedCanonical)}" />
+  <link rel="alternate" type="application/rss+xml" title="${escapeHtml(site.siteName || 'LoopBuy Blogs')} RSS" href="${escapeHtml(baseOrigin)}/feed.xml" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta property="og:site_name" content="${escapeHtml(site.siteName || 'LoopBuy Blogs')}" />
   <meta property="og:type" content="${escapeHtml(ogType)}" />
@@ -232,6 +246,7 @@ export function renderLayout({
       <div class="footer-links">
         ${footerLinksHtml}
       </div>
+      ${socialLinksHtml}
       ${site.footerNotice ? `<p class="footer-notice">${escapeHtml(site.footerNotice)}</p>` : ''}
       <p class="footer-copyright">&copy; ${new Date().getFullYear()} LoopBuy. Independent store comparisons &amp; shopping guides.${site.contactEmail ? ` Contact: <a href="mailto:${escapeHtml(site.contactEmail)}">${escapeHtml(site.contactEmail)}</a>` : ''}</p>
     </div>
@@ -459,7 +474,56 @@ export function renderArchivePage({ title, subtitle, articles, stores = [], empt
   `;
 }
 
-export function renderArticlePage({ article, store, secondaryStore, relatedArticles = [] }) {
+function buildVideoEmbedHtml(videoUrl) {
+  const raw = String(videoUrl || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    let embedSrc = '';
+    let isVertical = false;
+    if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (parsed.pathname.startsWith('/shorts/')) {
+        const id = parsed.pathname.split('/')[2];
+        if (id) {
+          embedSrc = `https://www.youtube.com/embed/${encodeURIComponent(id)}`;
+          isVertical = true;
+        }
+      } else {
+        const v = parsed.searchParams.get('v');
+        if (v) embedSrc = `https://www.youtube.com/embed/${encodeURIComponent(v)}`;
+      }
+    } else if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1);
+      if (id) embedSrc = `https://www.youtube.com/embed/${encodeURIComponent(id)}`;
+    } else if (host === 'vimeo.com') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0];
+      if (id && /^\d+$/.test(id)) embedSrc = `https://player.vimeo.com/video/${id}`;
+    } else if (host === 'tiktok.com') {
+      const m = parsed.pathname.match(/\/video\/(\d+)/);
+      if (m) {
+        embedSrc = `https://www.tiktok.com/embed/v2/${m[1]}`;
+        isVertical = true;
+      }
+    }
+    if (!embedSrc) return '';
+    return `
+      <div class="article-video-wrap ${isVertical ? 'is-vertical' : ''}">
+        <iframe
+          src="${escapeHtml(embedSrc)}"
+          title="Embedded video"
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen
+        ></iframe>
+      </div>
+    `;
+  } catch {
+    return '';
+  }
+}
+
+export function renderArticlePage({ article, store, secondaryStore, relatedArticles = [], comments = [], commentStatus = '' }) {
   const heroColor = safeColor(article.card_color || store?.color, '#0d2440');
   const hasImg = Boolean(article.featured_image);
   const heroStyle = hasImg
@@ -574,8 +638,9 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
   }
 
   const bodyContentHtml = renderArticleContent(article.content, article.slug);
+  const videoEmbedHtml = buildVideoEmbedHtml(article.video_url);
 
-  const leadImageHtml = hasImg
+  const leadImageHtml = hasImg && !videoEmbedHtml
     ? `
       <figure class="article-lead-figure">
         <img src="${escapeHtml(sanitizeUrl(article.featured_image))}" alt="${escapeHtml(article.title)}" />
@@ -668,6 +733,7 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
 
         <div class="article-body-wrap">
           <p class="post-disclosure">Disclosure: This post may contain affiliate links. We may earn a commission at no extra cost to you.</p>
+          ${videoEmbedHtml}
           ${leadImageHtml}
           <div class="prose">
             ${bodyContentHtml}
@@ -683,6 +749,43 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
               <p>Plain-language retail comparisons and buying guides. Have a correction or feedback? <a href="/contact">Contact us</a> or read our <a href="/affiliate-disclosure">Affiliate Disclosure</a>.</p>
             </div>
           </div>
+
+          <section id="comments" class="comments-section" aria-label="Reader discussion">
+            <h2 class="comments-heading">Reader Questions &amp; Discussion (${comments.length})</h2>
+            ${commentStatus === 'submitted' ? `<div class="alert-banner alert-success">Thank you! Your comment has been submitted for moderation.</div>` : ''}
+            ${commentStatus === 'error' ? `<div class="alert-banner alert-error">Please enter your name and comment.</div>` : ''}
+            ${comments.length ? `
+              <div class="comments-list">
+                ${comments.map((c) => `
+                  <div class="comment-card">
+                    <div class="comment-meta">
+                      <strong>${escapeHtml(c.author_name)}</strong>
+                      <span>${escapeHtml(formatDate(c.created_at))}</span>
+                    </div>
+                    <p class="comment-body">${escapeHtml(c.body)}</p>
+                    ${c.reply ? `
+                      <div class="comment-reply-box">
+                        <strong>LoopBuy Reply:</strong>
+                        <p>${escapeHtml(c.reply)}</p>
+                      </div>
+                    ` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<p class="comments-empty">Have a question about this comparison? Leave a note below.</p>`}
+            <form class="comment-form" action="/api/comments" method="POST">
+              <input type="hidden" name="article_slug" value="${escapeHtml(article.slug)}" />
+              <div class="form-field">
+                <label for="comment-author">Your name</label>
+                <input id="comment-author" type="text" name="author_name" required maxlength="80" placeholder="Enter your name" />
+              </div>
+              <div class="form-field">
+                <label for="comment-body">Question or comment</label>
+                <textarea id="comment-body" name="body" rows="3" required maxlength="1000" placeholder="Ask a question or share your experience..."></textarea>
+              </div>
+              <button class="btn-primary-navy" type="submit">Post comment</button>
+            </form>
+          </section>
         </div>
       </article>
 

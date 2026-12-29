@@ -923,11 +923,15 @@ Petco makes sense if you want grooming or training and like to shop in person.
       defaultMetaDescription: 'Clear store comparisons and practical buying guides for online shoppers, published by LoopBuy.',
       customHeadHtml: '',
       skimlinksId: '315649X1804548',
+      youtubeUrl: '',
+      instagramUrl: '',
+      tiktokUrl: '',
+      pinterestUrl: '',
       contactEmail: 'loopdailybuy@gmail.com',
       contactFormEnabled: true,
-      newsletterEnabled: false,
-      newsletterTitle: 'Get weekly store updates',
-      newsletterSubtitle: 'Practical buying guides and store comparison updates straight to your inbox.'
+      newsletterEnabled: true,
+      newsletterTitle: 'Get new store comparisons & updates',
+      newsletterSubtitle: 'Follow LoopBuy Blogs for new shopping guides and store updates.'
     });
   } else {
     const nextSite = { ...existingSite };
@@ -981,6 +985,19 @@ Petco makes sense if you want grooming or training and like to shop in person.
     }
     if (nextSite.skimlinksId === undefined) {
       nextSite.skimlinksId = '315649X1804548';
+      changed = true;
+    }
+    if (nextSite.youtubeUrl === undefined) {
+      nextSite.youtubeUrl = '';
+      nextSite.instagramUrl = '';
+      nextSite.tiktokUrl = '';
+      nextSite.pinterestUrl = '';
+      changed = true;
+    }
+    if (nextSite.newsletterEnabled === false && nextSite.newsletterTitle === 'Get weekly store updates') {
+      nextSite.newsletterEnabled = true;
+      nextSite.newsletterTitle = 'Get new store comparisons & updates';
+      nextSite.newsletterSubtitle = 'Follow LoopBuy Blogs for new shopping guides and store updates.';
       changed = true;
     }
     if (changed) {

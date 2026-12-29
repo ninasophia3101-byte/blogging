@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Trash2, CheckCircle, Upload, Copy, Download } from 'lucide-react';
 import { api, fileToDataUrl } from '../api.js';
 
-export default function InboxMediaTab({ messages, subscribers, media, onReload, notify }) {
+export default function InboxMediaTab({ messages, subscribers, comments = [], media, onReload, notify }) {
   const [subTab, setSubTab] = useState('messages');
   const [uploading, setUploading] = useState(false);
+  const [replyDrafts, setReplyDrafts] = useState({});
 
   async function toggleRead(msg) {
     try {
@@ -42,7 +43,7 @@ export default function InboxMediaTab({ messages, subscribers, media, onReload, 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'smartstore-subscribers.csv';
+    a.download = 'loopbuy-subscribers.csv';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -77,18 +78,42 @@ export default function InboxMediaTab({ messages, subscribers, media, onReload, 
     }
   }
 
+  async function updateComment(id, payload) {
+    try {
+      await api.updateComment(id, payload);
+      notify('Comment updated');
+      await onReload();
+    } catch (err) {
+      notify(err.message, true);
+    }
+  }
+
+  async function deleteComment(id) {
+    if (!window.confirm('Delete this comment?')) return;
+    try {
+      await api.deleteComment(id);
+      notify('Comment deleted');
+      await onReload();
+    } catch (err) {
+      notify(err.message, true);
+    }
+  }
+
   return (
     <div>
       <div className="topbar">
         <div>
-          <h1>Inbox, Subscribers &amp; Media</h1>
-          <p>Read reader contact messages, export newsletter subscribers, and manage uploaded images.</p>
+          <h1>Inbox, Comments, Subscribers &amp; Media</h1>
+          <p>Read messages, moderate reader comments, export subscribers, and manage images.</p>
         </div>
       </div>
 
       <div className="tab-pills" style={{ marginBottom: 18 }}>
         <button className={`tab-pill ${subTab === 'messages' ? 'active' : ''}`} onClick={() => setSubTab('messages')}>
           Contact Messages ({messages.length})
+        </button>
+        <button className={`tab-pill ${subTab === 'comments' ? 'active' : ''}`} onClick={() => setSubTab('comments')}>
+          Comments ({comments.length})
         </button>
         <button className={`tab-pill ${subTab === 'subscribers' ? 'active' : ''}`} onClick={() => setSubTab('subscribers')}>
           Subscribers ({subscribers.length})
@@ -97,6 +122,77 @@ export default function InboxMediaTab({ messages, subscribers, media, onReload, 
           Media Library ({media.length})
         </button>
       </div>
+
+      {subTab === 'comments' && (
+        <div className="panel">
+          <div className="table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Reader &amp; Post</th>
+                  <th>Comment &amp; Reply</th>
+                  <th style={{ textAlign: 'right' }}>Moderation</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comments.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <span className={`pill ${c.status === 'approved' ? 'pill-green' : c.status === 'rejected' ? 'pill-red' : 'pill-amber'}`}>
+                        {c.status}
+                      </span>
+                    </td>
+                    <td>
+                      <strong>{c.author_name}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{c.article_title || c.article_slug}</div>
+                    </td>
+                    <td style={{ maxWidth: 380 }}>
+                      <div style={{ fontSize: 13.5, marginBottom: 6 }}>{c.body}</div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <input
+                          className="input"
+                          style={{ padding: '5px 8px', fontSize: 12.5 }}
+                          placeholder="Write reply..."
+                          value={replyDrafts[c.id] ?? c.reply ?? ''}
+                          onChange={(e) => setReplyDrafts({ ...replyDrafts, [c.id]: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => updateComment(c.id, { reply: replyDrafts[c.id] ?? c.reply ?? '' })}
+                        >
+                          Save Reply
+                        </button>
+                      </div>
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        {c.status !== 'approved' && (
+                          <button type="button" className="btn btn-teal btn-sm" onClick={() => updateComment(c.id, { status: 'approved' })}>
+                            Approve
+                          </button>
+                        )}
+                        {c.status !== 'rejected' && (
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => updateComment(c.id, { status: 'rejected' })}>
+                            Hide
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteComment(c.id)}>
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {comments.length === 0 && (
+                  <tr><td colSpan={4} style={{ color: 'var(--muted)' }}>No reader comments yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {subTab === 'messages' && (
         <div className="panel">

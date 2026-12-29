@@ -221,8 +221,8 @@ router.put('/stores/:id', (req, res) => {
   const name = String(b.name ?? existing.name).trim();
   if (!name) return res.status(400).json({ error: 'Store name is required.' });
 
-  const slug = ensureUniqueSlug('stores', b.slug || name, id);
-  const affiliateSlug = slugify(b.affiliate_slug || slug);
+  const slug = b.slug === undefined ? existing.slug : ensureUniqueSlug('stores', b.slug || name, id);
+  const affiliateSlug = b.affiliate_slug === undefined ? existing.affiliate_slug : slugify(b.affiliate_slug || slug);
   const now = new Date().toISOString();
 
   db.prepare(`
@@ -306,11 +306,11 @@ router.post('/articles', (req, res) => {
   const info = db.prepare(`
     INSERT INTO articles (
       title, slug, type, excerpt, content, store_id, secondary_store_id,
-      card_color, card_label, featured_image, author, read_time, rating,
+      card_color, card_label, featured_image, video_url, author, read_time, rating,
       verdict, pros, cons, comparison_rows, meta_title, meta_description,
       status, show_on_home, is_featured_hero, sort_order, views,
       published_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
   `).run(
     title,
     slug,
@@ -322,7 +322,8 @@ router.post('/articles', (req, res) => {
     String(b.card_color || '#0d6553'),
     String(b.card_label || ''),
     String(b.featured_image || ''),
-    String(b.author || 'SmartStore Editorial'),
+    String(b.video_url || ''),
+    String(b.author || 'LoopBuy'),
     Number(b.read_time || 5),
     b.rating !== undefined && b.rating !== '' && b.rating !== null ? Number(b.rating) : null,
     String(b.verdict || ''),
@@ -359,7 +360,7 @@ router.put('/articles/:id', (req, res) => {
   const title = String(b.title ?? existing.title).trim();
   if (!title) return res.status(400).json({ error: 'Article title is required.' });
 
-  const slug = ensureUniqueSlug('articles', b.slug || title, id);
+  const slug = b.slug === undefined ? existing.slug : ensureUniqueSlug('articles', b.slug || title, id);
   const type = ['review', 'comparison', 'guide', 'blog'].includes(b.type) ? b.type : existing.type;
   const status = ['published', 'draft'].includes(b.status) ? b.status : existing.status;
   const isFeaturedHero = b.is_featured_hero === undefined
@@ -374,7 +375,7 @@ router.put('/articles/:id', (req, res) => {
   db.prepare(`
     UPDATE articles SET
       title = ?, slug = ?, type = ?, excerpt = ?, content = ?, store_id = ?, secondary_store_id = ?,
-      card_color = ?, card_label = ?, featured_image = ?, author = ?, read_time = ?, rating = ?,
+      card_color = ?, card_label = ?, featured_image = ?, video_url = ?, author = ?, read_time = ?, rating = ?,
       verdict = ?, pros = ?, cons = ?, comparison_rows = ?, meta_title = ?, meta_description = ?,
       status = ?, show_on_home = ?, is_featured_hero = ?, sort_order = ?, updated_at = ?
     WHERE id = ?
@@ -389,6 +390,7 @@ router.put('/articles/:id', (req, res) => {
     String(b.card_color ?? existing.card_color),
     String(b.card_label ?? existing.card_label),
     String(b.featured_image ?? existing.featured_image),
+    String(b.video_url ?? existing.video_url ?? ''),
     String(b.author ?? existing.author),
     Number(b.read_time ?? existing.read_time),
     b.rating === undefined ? existing.rating : (b.rating !== '' && b.rating !== null ? Number(b.rating) : null),
@@ -476,7 +478,7 @@ router.put('/links/:id', (req, res) => {
   if (!name || !destinationUrl) {
     return res.status(400).json({ error: 'Link name and destination URL are required.' });
   }
-  const slug = ensureUniqueSlug('affiliate_links', b.slug || name, id);
+  const slug = b.slug === undefined ? existing.slug : ensureUniqueSlug('affiliate_links', b.slug || name, id);
   const now = new Date().toISOString();
 
   db.prepare(`
@@ -684,6 +686,37 @@ router.get('/subscribers', (req, res) => {
 router.delete('/subscribers/:id', (req, res) => {
   const id = Number(req.params.id);
   db.prepare('DELETE FROM subscribers WHERE id = ?').run(id);
+  res.json({ ok: true });
+});
+
+// ========================
+// MODERATED READER COMMENTS
+// ========================
+router.get('/comments', (req, res) => {
+  const rows = db.prepare(`
+    SELECT c.*, a.title AS article_title, a.slug AS article_slug
+    FROM comments c
+    LEFT JOIN articles a ON c.article_id = a.id
+    ORDER BY (CASE WHEN c.status = 'pending' THEN 0 ELSE 1 END), c.id DESC
+  `).all();
+  res.json(rows);
+});
+
+router.patch('/comments/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM comments WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Comment not found.' });
+  const nextStatus = ['approved', 'pending', 'rejected'].includes(req.body?.status)
+    ? req.body.status
+    : existing.status;
+  const nextReply = req.body?.reply === undefined ? existing.reply : String(req.body.reply || '').trim();
+  db.prepare('UPDATE comments SET status = ?, reply = ? WHERE id = ?').run(nextStatus, nextReply, id);
+  res.json({ ok: true });
+});
+
+router.delete('/comments/:id', (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM comments WHERE id = ?').run(id);
   res.json({ ok: true });
 });
 

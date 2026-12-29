@@ -57,6 +57,10 @@ export const api = {
   getSubscribers: () => request('/subscribers'),
   deleteSubscriber: (id) => request(`/subscribers/${id}`, { method: 'DELETE' }),
 
+  getComments: () => request('/comments'),
+  updateComment: (id, payload) => request(`/comments/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteComment: (id) => request(`/comments/${id}`, { method: 'DELETE' }),
+
   getMedia: () => request('/media'),
   uploadMedia: (filename, dataUrl) => request('/media', { method: 'POST', body: JSON.stringify({ filename, dataUrl }) }),
   deleteMedia: (filename) => request(`/media/${encodeURIComponent(filename)}`, { method: 'DELETE' })

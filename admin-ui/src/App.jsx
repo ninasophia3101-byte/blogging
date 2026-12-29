@@ -39,6 +39,7 @@ export default function App() {
   const [settings, setSettings] = useState({ site: {}, navItems: [], footerLinks: [] });
   const [messages, setMessages] = useState([]);
   const [subscribers, setSubscribers] = useState([]);
+  const [comments, setComments] = useState([]);
   const [media, setMedia] = useState([]);
 
   // Quick-action triggers from Overview or Stores
@@ -63,6 +64,7 @@ export default function App() {
         cfg,
         msg,
         sub,
+        cmt,
         med
       ] = await Promise.all([
         api.getOverview(),
@@ -74,6 +76,7 @@ export default function App() {
         api.getSettings(),
         api.getMessages(),
         api.getSubscribers(),
+        api.getComments(),
         api.getMedia()
       ]);
       setOverview(ov);
@@ -85,6 +88,7 @@ export default function App() {
       setSettings(cfg);
       setMessages(msg);
       setSubscribers(sub);
+      setComments(cmt);
       setMedia(med);
     } catch (err) {
       if (err.status === 401) {
@@ -144,7 +148,7 @@ export default function App() {
     return <PinLock onSuccess={() => setAuthenticated(true)} />;
   }
 
-  const unreadCount = messages.filter((m) => !m.is_read).length;
+  const unreadCount = messages.filter((m) => !m.is_read).length + comments.filter((c) => c.status === 'pending').length;
 
   const navButtons = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -162,7 +166,7 @@ export default function App() {
     <div className="admin-shell">
       <aside className="admin-sidebar">
         <div className="sidebar-brand">
-          <div className="sidebar-brand-title">SmartStore Admin</div>
+          <div className="sidebar-brand-title">LoopBuy Admin</div>
           <div className="sidebar-brand-sub">Hidden Control Console</div>
         </div>
 
@@ -274,6 +278,7 @@ export default function App() {
           <InboxMediaTab
             messages={messages}
             subscribers={subscribers}
+            comments={comments}
             media={media}
             onReload={loadAll}
             notify={notify}

@@ -188,6 +188,25 @@ app.post('/api/contact', (req, res) => {
   res.redirect('/contact?status=sent');
 });
 
+app.post('/api/comments', (req, res) => {
+  const articleSlug = String(req.body?.article_slug || '').trim();
+  const authorName = String(req.body?.author_name || '').trim().slice(0, 80);
+  const body = String(req.body?.body || '').trim().slice(0, 1000);
+  const article = db.prepare("SELECT id, slug FROM articles WHERE slug = ? AND status = 'published'").get(articleSlug);
+
+  if (!article) return res.redirect('/');
+  if (!authorName || !body) {
+    return res.redirect(`/article/${encodeURIComponent(article.slug)}?comment=error#comments`);
+  }
+
+  db.prepare(`
+    INSERT INTO comments (article_id, author_name, body, reply, status, created_at)
+    VALUES (?, ?, ?, '', 'pending', ?)
+  `).run(article.id, authorName, body, new Date().toISOString());
+
+  res.redirect(`/article/${encodeURIComponent(article.slug)}?comment=submitted#comments`);
+});
+
 app.post('/api/subscribe', (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!email || !email.includes('@')) {
@@ -254,6 +273,30 @@ ${entries.map((e) => `  <url><loc>${e.loc}</loc>${e.lastmod ? `<lastmod>${e.last
 </urlset>`;
 
   res.type('application/xml').send(xml);
+});
+
+app.get('/feed.xml', (req, res) => {
+  const { site } = getSiteBundle();
+  const baseUrl = getResolvedBaseUrl(req, site);
+  const articles = db.prepare("SELECT title, slug, excerpt, published_at, updated_at FROM articles WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT 50").all();
+  const escXml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>${escXml(site.siteName || 'LoopBuy Blogs')}</title>
+    <link>${escXml(baseUrl)}/</link>
+    <description>${escXml(site.defaultMetaDescription || site.tagline || '')}</description>
+    <language>en-us</language>
+${articles.map((a) => `    <item>
+      <title>${escXml(a.title)}</title>
+      <link>${escXml(baseUrl)}/article/${escXml(a.slug)}</link>
+      <guid>${escXml(baseUrl)}/article/${escXml(a.slug)}</guid>
+      <pubDate>${new Date(a.published_at || a.updated_at || Date.now()).toUTCString()}</pubDate>
+      <description>${escXml(a.excerpt)}</description>
+    </item>`).join('\n')}
+  </channel>
+</rss>`;
+  res.type('application/rss+xml').send(rss);
 });
 
 // ==========================================
@@ -484,6 +527,8 @@ app.get('/article/:slug', (req, res) => {
     LIMIT 2
   `).all(article.id, article.type);
 
+  const comments = db.prepare("SELECT * FROM comments WHERE article_id = ? AND status = 'approved' ORDER BY id ASC").all(article.id);
+
   const activeMap = {
     review: '/reviews',
     comparison: '/comparisons',
@@ -526,7 +571,14 @@ app.get('/article/:slug', (req, res) => {
     schemaJson: articleSchema,
     pageTitle: article.meta_title || article.title,
     metaDescription: article.meta_description || article.excerpt,
-    bodyHtml: renderArticlePage({ article, store, secondaryStore, relatedArticles })
+    bodyHtml: renderArticlePage({
+      article,
+      store,
+      secondaryStore,
+      relatedArticles,
+      comments,
+      commentStatus: String(req.query.comment || '')
+    })
   }));
 });
 
