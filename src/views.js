@@ -412,6 +412,38 @@ export function renderHomePage({
     `;
   }
 
+  const featuredReelHtml = site.featuredVideoUrl
+    ? buildVideoEmbedHtml(site.featuredVideoUrl)
+    : '';
+
+  const creatorHandles = [
+    site.instagramUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.instagramUrl))}" target="_blank" rel="noopener">Instagram (${escapeHtml(site.creatorHandle || '@sincerelyninasophia')}) &rarr;</a>` : '',
+    site.tiktokUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.tiktokUrl))}" target="_blank" rel="noopener">TikTok &rarr;</a>` : '',
+    site.youtubeUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.youtubeUrl))}" target="_blank" rel="noopener">YouTube &rarr;</a>` : ''
+  ].filter(Boolean).join('');
+
+  const creatorSectionHtml = (featuredReelHtml || creatorHandles)
+    ? `
+      <section class="content-section">
+        <div class="section-header-row">
+          <h2 class="section-heading">Creator Reels &amp; Video Clips</h2>
+          ${site.instagramUrl ? `<a class="section-view-all" href="${escapeHtml(sanitizeUrl(site.instagramUrl))}" target="_blank" rel="noopener">Follow ${escapeHtml(site.creatorHandle || '@sincerelyninasophia')} &rarr;</a>` : ''}
+        </div>
+        <div class="creator-spotlight-card">
+          <div class="creator-spotlight-info">
+            <span class="cta-badge">Creator Spotlight &bull; ${escapeHtml(site.creatorHandle || '@sincerelyninasophia')}</span>
+            <h3 class="creator-spotlight-title">Watch Shopping Reels &amp; Store Highlights</h3>
+            <p class="creator-spotlight-desc">Short-form shopping clips, everyday finds, and store spotlights shared across Instagram Reels and TikTok by <strong>${escapeHtml(site.creatorHandle || '@sincerelyninasophia')}</strong> for LoopBuy Blogs.</p>
+            <div class="creator-social-actions">
+              ${creatorHandles}
+            </div>
+          </div>
+          ${featuredReelHtml ? `<div class="creator-spotlight-media">${featuredReelHtml}</div>` : ''}
+        </div>
+      </section>
+    `
+    : '';
+
   const credibilityHtml = `
     <section class="credibility-strip" aria-label="Editorial standards">
       <div class="cred-item">
@@ -429,7 +461,7 @@ export function renderHomePage({
     </section>
   `;
 
-  return `${heroHtml}${blogsHtml}${reviewsHtml}${guidesHtml}${comparisonsHtml}${credibilityHtml}${newsletterHtml}`;
+  return `${heroHtml}${blogsHtml}${creatorSectionHtml}${reviewsHtml}${guidesHtml}${comparisonsHtml}${credibilityHtml}${newsletterHtml}`;
 }
 
 export function renderArchivePage({ title, subtitle, articles, stores = [], emptyText = 'No articles published yet.' }) {
@@ -482,7 +514,10 @@ function buildVideoEmbedHtml(videoUrl) {
     const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
     let embedSrc = '';
     let isVertical = false;
+    let sourceLabel = 'Watch original video';
+
     if (host === 'youtube.com' || host === 'm.youtube.com') {
+      sourceLabel = 'Watch on YouTube';
       if (parsed.pathname.startsWith('/shorts/')) {
         const id = parsed.pathname.split('/')[2];
         if (id) {
@@ -494,28 +529,46 @@ function buildVideoEmbedHtml(videoUrl) {
         if (v) embedSrc = `https://www.youtube.com/embed/${encodeURIComponent(v)}`;
       }
     } else if (host === 'youtu.be') {
+      sourceLabel = 'Watch on YouTube';
       const id = parsed.pathname.slice(1);
       if (id) embedSrc = `https://www.youtube.com/embed/${encodeURIComponent(id)}`;
     } else if (host === 'vimeo.com') {
+      sourceLabel = 'Watch on Vimeo';
       const id = parsed.pathname.split('/').filter(Boolean)[0];
       if (id && /^\d+$/.test(id)) embedSrc = `https://player.vimeo.com/video/${id}`;
     } else if (host === 'tiktok.com') {
+      sourceLabel = 'Watch on TikTok';
       const m = parsed.pathname.match(/\/video\/(\d+)/);
       if (m) {
         embedSrc = `https://www.tiktok.com/embed/v2/${m[1]}`;
         isVertical = true;
       }
+    } else if (host === 'instagram.com') {
+      sourceLabel = 'Watch on Instagram';
+      const m = parsed.pathname.match(/^\/(reel|p|tv)\/([A-Za-z0-9_-]+)/);
+      if (m) {
+        embedSrc = `https://www.instagram.com/${m[1]}/${encodeURIComponent(m[2])}/embed/`;
+        isVertical = true;
+      }
     }
+
     if (!embedSrc) return '';
     return `
-      <div class="article-video-wrap ${isVertical ? 'is-vertical' : ''}">
-        <iframe
-          src="${escapeHtml(embedSrc)}"
-          title="Embedded video"
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowfullscreen
-        ></iframe>
+      <div class="article-video-card">
+        <div class="article-video-wrap ${isVertical ? 'is-vertical' : ''}">
+          <iframe
+            src="${escapeHtml(embedSrc)}"
+            title="Embedded creator video"
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+          ></iframe>
+        </div>
+        <div class="video-watch-bar">
+          <a class="video-watch-link" href="${escapeHtml(sanitizeUrl(raw))}" target="_blank" rel="noopener">
+            ${escapeHtml(sourceLabel)} &rarr;
+          </a>
+        </div>
       </div>
     `;
   } catch {

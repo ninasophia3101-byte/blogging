@@ -525,12 +525,12 @@ export default function ArticlesTab({
               </div>
 
               <div className="field">
-                <label>Video URL (YouTube, YouTube Shorts, Vimeo, or TikTok — optional)</label>
+                <label>Video URL (Instagram Reel, TikTok, YouTube, or Vimeo — optional)</label>
                 <input
                   className="input"
                   value={editing.video_url || ''}
                   onChange={(e) => setEditing({ ...editing, video_url: e.target.value })}
-                  placeholder="https://www.youtube.com/watch?v=... or https://www.tiktok.com/@.../video/..."
+                  placeholder="https://www.instagram.com/reel/... or https://www.tiktok.com/@.../video/..."
                 />
                 <small>Automatically embeds a responsive video player at the top of this post.</small>
               </div>

@@ -923,8 +923,10 @@ Petco makes sense if you want grooming or training and like to shop in person.
       defaultMetaDescription: 'Clear store comparisons and practical buying guides for online shoppers, published by LoopBuy.',
       customHeadHtml: '',
       skimlinksId: '315649X1804548',
+      creatorHandle: '@sincerelyninasophia',
+      featuredVideoUrl: 'https://www.instagram.com/reel/Cs9xdCavy51/?cnvx=MWloZXMwOGJtanJueg==',
       youtubeUrl: '',
-      instagramUrl: '',
+      instagramUrl: 'https://www.instagram.com/sincerelyninasophia/',
       tiktokUrl: '',
       pinterestUrl: '',
       contactEmail: 'loopdailybuy@gmail.com',
@@ -989,9 +991,20 @@ Petco makes sense if you want grooming or training and like to shop in person.
     }
     if (nextSite.youtubeUrl === undefined) {
       nextSite.youtubeUrl = '';
-      nextSite.instagramUrl = '';
+      nextSite.instagramUrl = 'https://www.instagram.com/sincerelyninasophia/';
       nextSite.tiktokUrl = '';
       nextSite.pinterestUrl = '';
+      changed = true;
+    } else if (!nextSite.instagramUrl) {
+      nextSite.instagramUrl = 'https://www.instagram.com/sincerelyninasophia/';
+      changed = true;
+    }
+    if (!nextSite.creatorHandle) {
+      nextSite.creatorHandle = '@sincerelyninasophia';
+      changed = true;
+    }
+    if (!nextSite.featuredVideoUrl) {
+      nextSite.featuredVideoUrl = 'https://www.instagram.com/reel/Cs9xdCavy51/?cnvx=MWloZXMwOGJtanJueg==';
       changed = true;
     }
     if (nextSite.newsletterEnabled === false && nextSite.newsletterTitle === 'Get weekly store updates') {
@@ -1032,9 +1045,9 @@ Petco makes sense if you want grooming or training and like to shop in person.
 
 LoopBuy Blogs participates in affiliate marketing programs and publisher monetization networks such as Skimlinks. This means we may earn a commission when readers click outbound store links and make qualifying purchases, at no additional cost to the reader. Affiliate relationships never guarantee positive placement or override factual trade-offs.
 
-### Contact LoopBuy
+### Creator channels & contact
 
-Questions, content corrections, or business inquiries can be sent to [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or through our [Contact](/contact) page.`
+Follow LoopBuy on Instagram at [@sincerelyninasophia](https://www.instagram.com/sincerelyninasophia/). Questions, content corrections, or business inquiries can be sent to [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or through our [Contact](/contact) page.`
     },
     {
       slug: 'affiliate-disclosure',
@@ -1129,8 +1142,10 @@ For questions regarding these terms, contact **LoopBuy** at [loopdailybuy@gmail.
         now
       );
     } else if (
-      (String(existingPage.content || '').includes('SmartStore Reviews') || String(existingPage.meta_title || '').includes('SmartStore Reviews')) &&
-      !String(existingPage.meta_title || '').includes('LoopBuy Blogs')
+      (
+        (String(existingPage.content || '').includes('SmartStore Reviews') && !String(existingPage.meta_title || '').includes('LoopBuy Blogs')) ||
+        (pg.slug === 'about' && !String(existingPage.content || '').includes('@sincerelyninasophia'))
+      )
     ) {
       db.prepare(`
         UPDATE pages

@@ -130,6 +130,27 @@ export default function SettingsTab({ siteSettings, onReload, notify, onLogout }
 
         <div className="two-col">
           <div className="field">
+            <label>Creator Handle</label>
+            <input
+              className="input"
+              value={form.creatorHandle || ''}
+              onChange={(e) => setForm({ ...form, creatorHandle: e.target.value })}
+              placeholder="@sincerelyninasophia"
+            />
+          </div>
+          <div className="field">
+            <label>Featured Homepage Reel / TikTok Video URL</label>
+            <input
+              className="input"
+              value={form.featuredVideoUrl || ''}
+              onChange={(e) => setForm({ ...form, featuredVideoUrl: e.target.value })}
+              placeholder="https://www.instagram.com/reel/..."
+            />
+          </div>
+        </div>
+
+        <div className="two-col">
+          <div className="field">
             <label>YouTube Channel URL (optional)</label>
             <input
               className="input"
