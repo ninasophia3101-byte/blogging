@@ -416,9 +416,10 @@ export function renderHomePage({
     ? buildVideoEmbedHtml(site.featuredVideoUrl)
     : '';
 
+  const handleLabel = site.creatorHandle || '@sincerelyninasophia';
   const creatorHandles = [
-    site.instagramUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.instagramUrl))}" target="_blank" rel="noopener">Instagram (${escapeHtml(site.creatorHandle || '@sincerelyninasophia')}) &rarr;</a>` : '',
-    site.tiktokUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.tiktokUrl))}" target="_blank" rel="noopener">TikTok &rarr;</a>` : '',
+    site.instagramUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.instagramUrl))}" target="_blank" rel="noopener">Instagram (${escapeHtml(handleLabel)}) &rarr;</a>` : '',
+    site.tiktokUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.tiktokUrl))}" target="_blank" rel="noopener">TikTok (${escapeHtml(handleLabel)}) &rarr;</a>` : '',
     site.youtubeUrl ? `<a class="social-pill" href="${escapeHtml(sanitizeUrl(site.youtubeUrl))}" target="_blank" rel="noopener">YouTube &rarr;</a>` : ''
   ].filter(Boolean).join('');
 

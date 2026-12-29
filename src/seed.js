@@ -927,7 +927,7 @@ Petco makes sense if you want grooming or training and like to shop in person.
       featuredVideoUrl: 'https://www.instagram.com/reel/Cs9xdCavy51/?cnvx=MWloZXMwOGJtanJueg==',
       youtubeUrl: '',
       instagramUrl: 'https://www.instagram.com/sincerelyninasophia/',
-      tiktokUrl: '',
+      tiktokUrl: 'https://www.tiktok.com/@sincerelyninasophia',
       pinterestUrl: '',
       contactEmail: 'loopdailybuy@gmail.com',
       contactFormEnabled: true,
@@ -992,12 +992,18 @@ Petco makes sense if you want grooming or training and like to shop in person.
     if (nextSite.youtubeUrl === undefined) {
       nextSite.youtubeUrl = '';
       nextSite.instagramUrl = 'https://www.instagram.com/sincerelyninasophia/';
-      nextSite.tiktokUrl = '';
+      nextSite.tiktokUrl = 'https://www.tiktok.com/@sincerelyninasophia';
       nextSite.pinterestUrl = '';
       changed = true;
-    } else if (!nextSite.instagramUrl) {
-      nextSite.instagramUrl = 'https://www.instagram.com/sincerelyninasophia/';
-      changed = true;
+    } else {
+      if (!nextSite.instagramUrl) {
+        nextSite.instagramUrl = 'https://www.instagram.com/sincerelyninasophia/';
+        changed = true;
+      }
+      if (!nextSite.tiktokUrl) {
+        nextSite.tiktokUrl = 'https://www.tiktok.com/@sincerelyninasophia';
+        changed = true;
+      }
     }
     if (!nextSite.creatorHandle) {
       nextSite.creatorHandle = '@sincerelyninasophia';
@@ -1047,7 +1053,7 @@ LoopBuy Blogs participates in affiliate marketing programs and publisher monetiz
 
 ### Creator channels & contact
 
-Follow LoopBuy on Instagram at [@sincerelyninasophia](https://www.instagram.com/sincerelyninasophia/). Questions, content corrections, or business inquiries can be sent to [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or through our [Contact](/contact) page.`
+Follow LoopBuy on Instagram at [@sincerelyninasophia](https://www.instagram.com/sincerelyninasophia/) and on TikTok at [@sincerelyninasophia](https://www.tiktok.com/@sincerelyninasophia). Questions, content corrections, or business inquiries can be sent to [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or through our [Contact](/contact) page.`
     },
     {
       slug: 'affiliate-disclosure',
@@ -1144,7 +1150,7 @@ For questions regarding these terms, contact **LoopBuy** at [loopdailybuy@gmail.
     } else if (
       (
         (String(existingPage.content || '').includes('SmartStore Reviews') && !String(existingPage.meta_title || '').includes('LoopBuy Blogs')) ||
-        (pg.slug === 'about' && !String(existingPage.content || '').includes('@sincerelyninasophia'))
+        (pg.slug === 'about' && !String(existingPage.content || '').includes('tiktok.com/@sincerelyninasophia'))
       )
     ) {
       db.prepare(`
