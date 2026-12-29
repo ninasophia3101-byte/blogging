@@ -61,7 +61,11 @@ export function renderArticleContent(markdown, articleSlug = '') {
 
     let replacement = '';
     if (link) {
-      const href = `/go/${encodeURIComponent(link.slug)}${articleSlug ? `?from=${encodeURIComponent(articleSlug)}` : ''}`;
+      const cfg = getStoreLinkEntry(link.slug);
+      const directUrl = sanitizeUrl(cfg?.url || link.destination_url, '');
+      const href = (directUrl && directUrl !== '#')
+        ? directUrl
+        : `/go/${encodeURIComponent(link.slug)}${articleSlug ? `?from=${encodeURIComponent(articleSlug)}` : ''}`;
       const label = item.customLabel || link.cta_text || `Check price at ${link.store_name || link.name}`;
       const badge = link.store_promo ? `<span class="cta-badge">${escapeHtml(link.store_promo)}</span>` : '';
       const accent = /^#[0-9a-fA-F]{3,8}$/.test(link.store_color || '') ? link.store_color : '#0d2440';
@@ -74,7 +78,7 @@ export function renderArticleContent(markdown, articleSlug = '') {
             <div class="affiliate-cta-title">${escapeHtml(titleText)}</div>
             <p class="affiliate-cta-desc">${escapeHtml(subText)}</p>
           </div>
-          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="sponsored nofollow noopener">
+          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" data-track-slug="${escapeHtml(link.slug)}" data-article-slug="${escapeHtml(articleSlug)}" target="_blank" rel="sponsored nofollow noopener">
             ${escapeHtml(label)} &rarr;
           </a>
         </aside>
@@ -84,7 +88,10 @@ export function renderArticleContent(markdown, articleSlug = '') {
       const configStore = getStoreLinkEntry(item.slug);
       if ((store && (store.affiliate_url || configStore?.url)) || configStore?.url) {
         const slugVal = store?.affiliate_slug || store?.slug || item.slug;
-        const href = `/go/${encodeURIComponent(slugVal)}${articleSlug ? `?from=${encodeURIComponent(articleSlug)}` : ''}`;
+        const directUrl = sanitizeUrl(configStore?.url || store?.affiliate_url, '');
+        const href = (directUrl && directUrl !== '#')
+          ? directUrl
+          : `/go/${encodeURIComponent(slugVal)}${articleSlug ? `?from=${encodeURIComponent(articleSlug)}` : ''}`;
         const displayName = store?.name || configStore?.name || item.slug;
         const label = item.customLabel || store?.cta_label || `Check price at ${displayName}`;
         const accent = /^#[0-9a-fA-F]{3,8}$/.test(store?.color || '') ? store.color : '#0d2440';
@@ -95,7 +102,7 @@ export function renderArticleContent(markdown, articleSlug = '') {
               <div class="affiliate-cta-title">${escapeHtml(displayName)}</div>
               <p class="affiliate-cta-desc">${escapeHtml(store?.tagline || 'Visit the official store website.')}</p>
             </div>
-            <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="sponsored nofollow noopener">
+            <a class="affiliate-cta-btn" href="${escapeHtml(href)}" data-track-slug="${escapeHtml(slugVal)}" data-article-slug="${escapeHtml(articleSlug)}" target="_blank" rel="sponsored nofollow noopener">
               ${escapeHtml(label)} &rarr;
             </a>
           </aside>

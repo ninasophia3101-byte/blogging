@@ -1,5 +1,15 @@
 import { escapeHtml, sanitizeUrl, renderArticleContent } from './renderer.js';
 import { safeJsonParse } from './db.js';
+import { getStoreLinkEntry } from './storeLinks.js';
+
+function resolveStoreOutboundHref(store) {
+  const slug = store?.affiliate_slug || store?.slug || '';
+  const cfg = slug ? getStoreLinkEntry(slug) : null;
+  const candidate = cfg?.url || store?.affiliate_url || '';
+  const safe = sanitizeUrl(candidate, '');
+  if (safe && safe !== '#') return safe;
+  return slug ? `/go/${encodeURIComponent(slug)}` : '#';
+}
 
 function safeColor(color, fallback = '#0d2440') {
   const c = String(color || '').trim();
@@ -195,6 +205,22 @@ export function renderLayout({
       ${site.footerNotice ? `<p class="footer-notice">${escapeHtml(site.footerNotice)}</p>` : ''}
     </div>
   </footer>
+  <script>
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[data-track-slug]') : null;
+      if (!a || !navigator.sendBeacon) return;
+      try {
+        var payload = JSON.stringify({
+          slug: a.getAttribute('data-track-slug'),
+          from: a.getAttribute('data-article-slug') || ''
+        });
+        navigator.sendBeacon('/api/track-click', new Blob([payload], { type: 'application/json' }));
+      } catch (_) {}
+    });
+  </script>
+  ${(site.skimlinksId ?? '315649X1804548')
+    ? `<script type="text/javascript" src="https://s.skimresources.com/js/${encodeURIComponent(String(site.skimlinksId || '315649X1804548').trim())}.skimlinks.js"></script>`
+    : ''}
 </body>
 </html>`;
 }
@@ -481,20 +507,23 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
 
   let storeButtonsHtml = '';
   if (store && secondaryStore) {
-    const hrefA = `/go/${encodeURIComponent(store.affiliate_slug || store.slug)}?from=${encodeURIComponent(article.slug)}`;
-    const hrefB = `/go/${encodeURIComponent(secondaryStore.affiliate_slug || secondaryStore.slug)}?from=${encodeURIComponent(article.slug)}`;
+    const slugA = store.affiliate_slug || store.slug;
+    const slugB = secondaryStore.affiliate_slug || secondaryStore.slug;
+    const hrefA = resolveStoreOutboundHref(store);
+    const hrefB = resolveStoreOutboundHref(secondaryStore);
     storeButtonsHtml = `
       <aside class="dual-cta-bar" aria-label="Check prices at compared stores">
-        <a class="affiliate-cta-btn" href="${escapeHtml(hrefA)}" target="_blank" rel="sponsored nofollow noopener">
+        <a class="affiliate-cta-btn" href="${escapeHtml(hrefA)}" data-track-slug="${escapeHtml(slugA)}" data-article-slug="${escapeHtml(article.slug)}" target="_blank" rel="sponsored nofollow noopener">
           Check price at ${escapeHtml(store.name)} &rarr;
         </a>
-        <a class="affiliate-cta-btn" href="${escapeHtml(hrefB)}" target="_blank" rel="sponsored nofollow noopener">
+        <a class="affiliate-cta-btn" href="${escapeHtml(hrefB)}" data-track-slug="${escapeHtml(slugB)}" data-article-slug="${escapeHtml(article.slug)}" target="_blank" rel="sponsored nofollow noopener">
           Check price at ${escapeHtml(secondaryStore.name)} &rarr;
         </a>
       </aside>
     `;
   } else if (store && (store.affiliate_slug || store.affiliate_url)) {
-    const href = `/go/${encodeURIComponent(store.affiliate_slug || store.slug)}?from=${encodeURIComponent(article.slug)}`;
+    const slug = store.affiliate_slug || store.slug;
+    const href = resolveStoreOutboundHref(store);
     const ratingSuffix = Number(store.rating) > 0 ? ` (${Number(store.rating).toFixed(1)} / 5)` : '';
     storeButtonsHtml = `
       <aside class="affiliate-cta-box" style="--cta-accent: ${safeColor(store.color, '#0d2440')}">
@@ -505,7 +534,7 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
           <a class="nav-link" href="/store/${encodeURIComponent(store.slug)}" style="font-size:13.5px;">Store profile</a>
-          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" target="_blank" rel="sponsored nofollow noopener">
+          <a class="affiliate-cta-btn" href="${escapeHtml(href)}" data-track-slug="${escapeHtml(slug)}" data-article-slug="${escapeHtml(article.slug)}" target="_blank" rel="sponsored nofollow noopener">
             Check price at ${escapeHtml(store.name)} &rarr;
           </a>
         </div>
@@ -525,7 +554,8 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
 
   const sidebarStores = [store, secondaryStore].filter(Boolean);
   const sidebarStoreCards = sidebarStores.map((s) => {
-    const sHref = `/go/${encodeURIComponent(s.affiliate_slug || s.slug)}?from=${encodeURIComponent(article.slug)}`;
+    const sSlug = s.affiliate_slug || s.slug;
+    const sHref = resolveStoreOutboundHref(s);
     return `
       <div class="sidebar-store-item">
         <div class="sidebar-store-head">
@@ -534,7 +564,7 @@ export function renderArticlePage({ article, store, secondaryStore, relatedArtic
         </div>
         ${s.tagline ? `<p class="sidebar-store-desc">${escapeHtml(s.tagline)}</p>` : ''}
         <div class="sidebar-store-actions">
-          <a class="affiliate-cta-btn sidebar-cta-full" href="${escapeHtml(sHref)}" target="_blank" rel="sponsored nofollow noopener">
+          <a class="affiliate-cta-btn sidebar-cta-full" href="${escapeHtml(sHref)}" data-track-slug="${escapeHtml(sSlug)}" data-article-slug="${escapeHtml(article.slug)}" target="_blank" rel="sponsored nofollow noopener">
             Check price at ${escapeHtml(s.name)} &rarr;
           </a>
           <a class="sidebar-profile-link" href="/store/${encodeURIComponent(s.slug)}">Store overview</a>
@@ -636,7 +666,8 @@ export function renderStoreDetailPage({ store, articles }) {
   const heroColor = safeColor(store.color, '#112847');
   const pros = safeJsonParse(store.pros, []);
   const cons = safeJsonParse(store.cons, []);
-  const ctaHref = `/go/${encodeURIComponent(store.affiliate_slug || store.slug)}?from=store-${encodeURIComponent(store.slug)}`;
+  const slug = store.affiliate_slug || store.slug;
+  const ctaHref = resolveStoreOutboundHref(store);
   const hasRatings = Number(store.rating) > 0;
 
   return `
@@ -659,7 +690,7 @@ export function renderStoreDetailPage({ store, articles }) {
           <h1 class="article-detail-title">${escapeHtml(store.name)}</h1>
           ${store.tagline ? `<p class="article-detail-excerpt">${escapeHtml(store.tagline)}</p>` : ''}
           ${(store.affiliate_url || store.affiliate_slug) ? `
-            <a class="hero-cta-btn" href="${escapeHtml(ctaHref)}" target="_blank" rel="sponsored nofollow noopener">
+            <a class="hero-cta-btn" href="${escapeHtml(ctaHref)}" data-track-slug="${escapeHtml(slug)}" data-article-slug="store-${escapeHtml(store.slug)}" target="_blank" rel="sponsored nofollow noopener">
               Check price at ${escapeHtml(store.name)} &rarr;
             </a>
           ` : ''}

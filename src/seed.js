@@ -820,6 +820,7 @@ Petco makes sense if you want grooming or training and like to shop in person.
       defaultMetaTitleSuffix: 'SmartStore Reviews',
       defaultMetaDescription: 'Clear store comparisons and practical buying guides for online shoppers.',
       customHeadHtml: '',
+      skimlinksId: '315649X1804548',
       contactEmail: 'loopdailybuy@gmail.com',
       contactFormEnabled: true,
       newsletterEnabled: false,
@@ -854,6 +855,10 @@ Petco makes sense if you want grooming or training and like to shop in person.
     }
     if ((nextSite.blogSectionLimit || 0) < 8) {
       nextSite.blogSectionLimit = 8;
+      changed = true;
+    }
+    if (nextSite.skimlinksId === undefined) {
+      nextSite.skimlinksId = '315649X1804548';
       changed = true;
     }
     if (changed) {

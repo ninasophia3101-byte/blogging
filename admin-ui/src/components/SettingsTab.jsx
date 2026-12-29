@@ -118,6 +118,17 @@ export default function SettingsTab({ siteSettings, onReload, notify, onLogout }
         </div>
 
         <div className="field">
+          <label>Skimlinks Publisher Code (leave blank to disable)</label>
+          <input
+            className="input"
+            value={form.skimlinksId ?? ''}
+            onChange={(e) => setForm({ ...form, skimlinksId: e.target.value })}
+            placeholder="315649X1804548"
+          />
+          <small>Injects https://s.skimresources.com/js/&lt;code&gt;.skimlinks.js before &lt;/body&gt; on all public pages.</small>
+        </div>
+
+        <div className="field">
           <label>Custom Head HTML (Google Analytics, Search Console, or Affiliate Verification Tags)</label>
           <textarea
             rows={4}

@@ -133,6 +133,39 @@ app.get('/go/:slug', (req, res) => {
 // ==========================================
 // PUBLIC FORM SUBMISSIONS & SEO FILES
 // ==========================================
+app.post('/api/track-click', (req, res) => {
+  try {
+    const slug = String(req.body?.slug || '').trim().toLowerCase();
+    const from = String(req.body?.from || '').trim();
+    if (!slug) return res.status(204).end();
+
+    const link = db.prepare('SELECT id, store_id FROM affiliate_links WHERE slug = ? AND is_active = 1 LIMIT 1').get(slug);
+    if (link) {
+      db.prepare('UPDATE affiliate_links SET clicks = clicks + 1 WHERE id = ?').run(link.id);
+      const ipHash = crypto
+        .createHash('sha256')
+        .update(String(req.ip || req.socket?.remoteAddress || ''))
+        .digest('hex')
+        .slice(0, 16);
+      db.prepare(`
+        INSERT INTO affiliate_clicks (link_id, store_id, article_slug, referrer, user_agent, ip_hash, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        link.id,
+        link.store_id || null,
+        from,
+        String(req.get('referer') || ''),
+        String(req.get('user-agent') || '').slice(0, 200),
+        ipHash,
+        new Date().toISOString()
+      );
+    }
+  } catch (err) {
+    console.error('Click beacon error:', err);
+  }
+  res.status(204).end();
+});
+
 app.post('/api/contact', (req, res) => {
   const name = String(req.body?.name || '').trim();
   const email = String(req.body?.email || '').trim();
