@@ -37,22 +37,22 @@ export function seedIfNeeded() {
     setSetting('nav_items', withBlog);
   }
 
-  // 3. Footer Links (About, Contact, Privacy Policy, Affiliate Disclosure)
+  // 3. Footer Links (About, Contact, Privacy Policy, Affiliate Disclosure, Terms of Use)
   const currentFooter = getSetting('footer_links');
+  const requiredFooter = [
+    { id: 'about', label: 'About', url: '/about', visible: true, order: 1 },
+    { id: 'contact', label: 'Contact', url: '/contact', visible: true, order: 2 },
+    { id: 'privacy-policy', label: 'Privacy Policy', url: '/privacy-policy', visible: true, order: 3 },
+    { id: 'affiliate-disclosure', label: 'Affiliate Disclosure', url: '/affiliate-disclosure', visible: true, order: 4 },
+    { id: 'terms', label: 'Terms of Use', url: '/terms', visible: true, order: 5 }
+  ];
   if (!currentFooter) {
+    setSetting('footer_links', requiredFooter);
+  } else if (!currentFooter.some((item) => item.url === '/terms')) {
+    const existingUrls = new Set(requiredFooter.map((r) => r.url));
     setSetting('footer_links', [
-      { id: 'about', label: 'About', url: '/about', visible: true, order: 1 },
-      { id: 'contact', label: 'Contact', url: '/contact', visible: true, order: 2 },
-      { id: 'privacy-policy', label: 'Privacy Policy', url: '/privacy-policy', visible: true, order: 3 },
-      { id: 'affiliate-disclosure', label: 'Affiliate Disclosure', url: '/affiliate-disclosure', visible: true, order: 4 }
-    ]);
-  } else if (!currentFooter.some((item) => item.url === '/about')) {
-    setSetting('footer_links', [
-      { id: 'about', label: 'About', url: '/about', visible: true, order: 1 },
-      { id: 'contact', label: 'Contact', url: '/contact', visible: true, order: 2 },
-      { id: 'privacy-policy', label: 'Privacy Policy', url: '/privacy-policy', visible: true, order: 3 },
-      { id: 'affiliate-disclosure', label: 'Affiliate Disclosure', url: '/affiliate-disclosure', visible: true, order: 4 },
-      ...currentFooter.filter((f) => !['/about', '/contact', '/privacy-policy', '/affiliate-disclosure'].includes(f.url))
+      ...requiredFooter,
+      ...currentFooter.filter((f) => !existingUrls.has(f.url))
     ].map((item, idx) => ({ ...item, order: idx + 1 })));
   }
 
@@ -384,197 +384,291 @@ export function seedIfNeeded() {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
+  const enrichedStandardArticles = [
+    {
+      title: 'Amazon vs. Walmart',
+      slug: 'amazon-vs-walmart',
+      type: 'comparison',
+      excerpt: 'Delivery, returns, marketplace sellers, and membership options, side by side.',
+      store_id: storeMap.amazon || null,
+      secondary_store_id: storeMap.walmart || null,
+      card_color: '#0d2340',
+      card_label: 'Comparison',
+      read_time: 5,
+      rating: null,
+      verdict: 'Choose Amazon for fast delivery across a broad catalog and convenient drop-off options. Choose Walmart for groceries, everyday budgets, and local store pickup or returns.',
+      comparison_rows: [
+        { feature: 'Strength', storeAValue: 'Wide product selection and fast fulfillment', storeBValue: 'Low everyday prices and groceries', winner: '' },
+        { feature: 'Membership', storeAValue: 'Amazon Prime', storeBValue: 'Walmart+', winner: '' },
+        { feature: 'Physical Footprint', storeAValue: 'Drop-off partner locations', storeBValue: 'Physical stores across the US', winner: '' },
+        { feature: 'Marketplace Note', storeAValue: 'Check who ships and sells each listing', storeBValue: 'Filter third-party sellers when needed', winner: '' }
+      ],
+      meta_title: 'Amazon vs. Walmart: Delivery, Returns & Membership Compared',
+      meta_description: 'Side-by-side comparison of Amazon vs. Walmart covering selection, fulfillment, return rules, and memberships.',
+      show_on_home: 0,
+      is_featured_hero: 1,
+      sort_order: 1,
+      content: `## How Amazon and Walmart compare
+
+Both Amazon and Walmart cover everyday essentials, electronics, and household supplies, though each has different strengths depending on what you buy and how quickly you need your order.
+
+### Everyday groceries vs. broad catalog
+
+Walmart is commonly used for weekly groceries, pantry staples, and household basics alongside physical store pickup options across the US. Amazon is widely used when you want broad variety across electronics, home office accessories, books, and specialty categories in one checkout.
+
+### Delivery, pickup, and memberships
+
+Both retailers offer paid membership programs—**Amazon Prime** and **Walmart+**—that include shipping perks and additional benefits. If you live near a Walmart Supercenter, curbside or in-store pickup can also eliminate waiting on carrier delivery for eligible in-stock items.
+
+### Watch out for third-party sellers
+
+Both platforms host independent third-party marketplace sellers alongside direct retail inventory. Before ordering, check who ships and sells the listing, since shipping timelines, warranty coverage, and return rules can vary by seller.
+
+### How to decide before checkout
+
+Open both product pages when buying higher-ticket items or weekly essentials. Compare the final pre-tax total with shipping included, confirm the seller name, and check the exact return deadline on the item listing.`
+    },
+    {
+      title: 'Amazon overview: what to know before you order',
+      slug: 'amazon-review',
+      type: 'review',
+      excerpt: 'Fulfillment options, third-party sellers, returns, and membership basics.',
+      store_id: storeMap.amazon || null,
+      card_color: '#112847',
+      card_label: 'Amazon',
+      read_time: 4,
+      rating: null,
+      verdict: 'Check whether an item ships from and is sold by Amazon or a third-party seller before placing your order.',
+      meta_title: 'Amazon Overview: What to Know Before You Order',
+      meta_description: 'Key things to check before ordering from Amazon, including seller listings, Prime delivery, and return steps.',
+      show_on_home: 1,
+      sort_order: 1,
+      content: `## Ordering from Amazon: key checks before checkout
+
+Amazon carries one of the broadest product selections online, spanning electronics, home goods, books, and everyday consumables. Because listings mix direct Amazon inventory with outside marketplace sellers, a quick inspection before clicking Buy helps avoid surprises.
+
+### 1. Check who ships and sells the item
+
+Right near the checkout box, Amazon displays both **Ships from** and **Sold by** details. Items sold and shipped directly by Amazon typically follow standard Amazon return workflows, whereas third-party sellers who handle their own shipping may have separate return policies or timelines.
+
+### 2. Review product variations and recent buyer photos
+
+Multi-option product pages sometimes group different sizes, colors, or models together. Make sure the photos and customer feedback you read match the exact option currently selected in your cart.
+
+### 3. Understand shipping and return drop-offs
+
+Eligible orders qualify for standard free shipping thresholds or Amazon Prime shipping speeds, and many returns can be dropped off at participating partner locations depending on your ZIP code and item category.`
+    },
+    {
+      title: 'Walmart overview: pickup, delivery and marketplace tips',
+      slug: 'walmart-review',
+      type: 'review',
+      excerpt: 'Everyday essentials, local store pickup, and seller checks.',
+      store_id: storeMap.walmart || null,
+      card_color: '#0d567e',
+      card_label: 'Walmart',
+      read_time: 4,
+      rating: null,
+      verdict: 'Use the retailer filter on Walmart.com when you want to view items sold directly by Walmart rather than outside marketplace sellers.',
+      meta_title: 'Walmart Overview: Pickup, Delivery & Marketplace Tips',
+      meta_description: 'What to know before shopping at Walmart online, including store pickup, Walmart+, and third-party seller checks.',
+      show_on_home: 1,
+      sort_order: 2,
+      content: `## Shopping at Walmart online
+
+Walmart pairs an expansive online catalog with thousands of physical US stores, making it practical for groceries, household staples, and everyday essentials.
+
+### 1. Online shipping vs. local store pickup
+
+When an item is stocked at a nearby Walmart store, you can often choose curbside pickup or local store delivery alongside standard shipping. Comparing both options at checkout helps you pick the fastest or most convenient fulfillment method.
+
+### 2. Filter out third-party sellers when needed
+
+Walmart.com hosts many outside marketplace sellers. If you prefer items fulfilled and supported directly by Walmart, use the **Retailer** filter on search pages and check the seller line on the product page before paying.
+
+### 3. Check category return exceptions
+
+While many standard household goods carry generous return windows, electronics, marketplace items, and seasonal clearance merchandise can follow shorter timelines—always read the return line listed on the item page.`
+    },
+    {
+      title: 'Target overview: store brands and pickup options',
+      slug: 'target-review',
+      type: 'review',
+      excerpt: 'Curated home and apparel labels, Target Circle 360, and Drive Up.',
+      store_id: storeMap.target || null,
+      card_color: '#8b1d2c',
+      card_label: 'Target',
+      read_time: 4,
+      rating: null,
+      verdict: 'Target is a strong fit when you prefer curated home and apparel brands paired with Drive Up curbside pickup.',
+      meta_title: 'Target Overview: Store Brands & Pickup Options',
+      meta_description: 'Overview of shopping at Target online, including its own home and clothing labels and Drive Up pickup.',
+      show_on_home: 1,
+      sort_order: 3,
+      content: `## Shopping at Target online and in-store
+
+Target stands out for a curated shopping experience centered around its in-house home decor, apparel, kitchenware, and everyday basic brands.
+
+### 1. Curated catalog and private-label brands
+
+Rather than overwhelming shoppers with thousands of identical unbranded listings, Target highlights a narrower selection of national brands alongside its own design-focused store labels.
+
+### 2. Drive Up and Order Pickup
+
+For local shoppers, Target's Drive Up curbside pickup and Order Pickup options let you buy online and pick up from your local store without waiting on parcel carriers. Membership tiers such as **Target Circle 360** also expand delivery options for eligible orders.
+
+### 3. Review electronics and seasonal return windows
+
+Target's standard return rules and owned-brand policies differ from electronics return deadlines, so verify the specific return window printed in your cart before buying high-ticket tech or gifts.`
+    },
+    {
+      title: 'Best Buy overview: electronics and in-store support',
+      slug: 'best-buy-review',
+      type: 'review',
+      excerpt: 'TVs, laptops, appliances, physical stores, and Geek Squad services.',
+      store_id: storeMap['best-buy'] || null,
+      card_color: '#2a3c52',
+      card_label: 'Best Buy',
+      read_time: 4,
+      rating: null,
+      verdict: 'Best Buy makes sense when you want to see TVs or laptops in person, pick up locally, or use Geek Squad services.',
+      meta_title: 'Best Buy Overview: Electronics & In-Store Support',
+      meta_description: 'What to know before buying electronics at Best Buy, including store pickup, Geek Squad services, and return windows.',
+      show_on_home: 1,
+      sort_order: 4,
+      content: `## Buying electronics and appliances at Best Buy
+
+With physical locations across the US, Best Buy combines online ordering with in-store product displays, local pickup, and technical support.
+
+### 1. See big-ticket electronics in person
+
+For TVs, laptops, monitors, and kitchen appliances, visiting a showroom lets you inspect screen finishes, keyboard feel, and physical dimensions before committing.
+
+### 2. In-store pickup and Geek Squad services
+
+Buying directly from an authorized electronics retailer helps avoid grey-market warranty issues. Best Buy also offers **Geek Squad** setup, repair, and protection services at local store counters.
+
+### 3. Check return windows and restocking rules
+
+Electronics return policies can be shorter than general merchandise policies, and specific categories such as unlocked phones, cameras, or drones may carry restocking terms—always check the product's return policy link before opening factory seals.`
+    },
+    {
+      title: 'How to spot fake reviews before you buy',
+      slug: 'how-to-spot-fake-reviews',
+      type: 'guide',
+      excerpt: 'Five quick checks that take a few minutes.',
+      card_color: '#0d6553',
+      card_label: 'Buying guide',
+      read_time: 4,
+      rating: null,
+      verdict: 'Checking review dates, product variants, and mid-tier reviews helps avoid misleading listings.',
+      meta_title: 'How to Spot Fake Reviews Before You Buy',
+      meta_description: 'Quick checks to spot mismatched product reviews, suspicious timing clusters, and generic feedback before ordering.',
+      show_on_home: 1,
+      sort_order: 1,
+      content: `## Five quick checks before ordering online
+
+Star averages alone don't tell the full story on large marketplaces. Spending two minutes scanning the details below helps filter out recycled listings and low-value feedback.
+
+### 1. Match reviews to the exact item variation
+
+Check buyer photos and opening sentences to make sure the feedback actually describes the item you are viewing—not an unrelated older product merged into the same listing.
+
+### 2. Read middle-ground reviews first
+
+Extreme positive or angry one-line reviews often miss practical context. Mid-tier reviews usually highlight real-world build quirks, sizing details, or missing accessories.
+
+### 3. Look at timestamps when sorting by Most Recent
+
+Unnatural bursts of glowing reviews posted within the same short timeframe—followed by complaints—can be a warning sign.
+
+### 4. Inspect real buyer photos
+
+Unedited home photos show real material finishes, scale, and packaging far more accurately than studio renders.
+
+### 5. Watch for repetitive keyword phrasing
+
+Be cautious when multiple reviewers repeat the exact title string of the listing word-for-word without sharing specific usage details.`
+    },
+    {
+      title: 'Free shipping: what to check at checkout',
+      slug: 'free-shipping-checklist',
+      type: 'guide',
+      excerpt: 'Make sure shipping thresholds and totals actually work in your favor.',
+      card_color: '#0d6553',
+      card_label: 'Buying guide',
+      read_time: 4,
+      rating: null,
+      verdict: 'Compare final pre-tax totals across stores and watch for third-party seller shipping exclusions.',
+      meta_title: 'Free Shipping: What to Check at Checkout',
+      meta_description: 'How to compare delivered totals, check free shipping minimums, and watch for marketplace exclusions.',
+      show_on_home: 1,
+      sort_order: 2,
+      content: `## What to check before paying at checkout
+
+Free shipping banners are easy to misread when comparing two retailers. Run through these quick checks before submitting your order.
+
+### 1. Compare total delivered cost, not just the shipping line
+
+Some sellers build delivery costs directly into the item price while advertising free shipping. Always compare the final pre-tax cart total across two stores before assuming one is a better value.
+
+### 2. Check whether cart-padding makes sense
+
+If you only need one item and are short of a free shipping threshold, adding unnecessary filler items often costs more out of pocket than simply paying the standard shipping charge. Only pad a cart with everyday consumables you already use regularly.
+
+### 3. Watch for third-party marketplace exclusions
+
+Sitewide free shipping banners frequently apply only to items shipped directly by the retailer. Independent marketplace sellers may set their own shipping rates and delivery speeds.
+
+### 4. Check return shipping rules at the same time
+
+Free outbound shipping does not always mean free return shipping—especially for oversized furniture, rugs, or heavy home items.`
+    },
+    {
+      title: 'Return policies: a checklist for online shoppers',
+      slug: 'return-policies-checklist',
+      type: 'guide',
+      excerpt: 'Know your options before you pay.',
+      card_color: '#0d6553',
+      card_label: 'Buying guide',
+      read_time: 4,
+      rating: null,
+      verdict: 'Check category exceptions, return shipping fees, and seller-specific rules before buying.',
+      meta_title: 'Return Policies: A Checklist for Online Shoppers',
+      meta_description: 'A practical checklist for checking return deadlines, electronics exceptions, and restocking rules.',
+      show_on_home: 1,
+      sort_order: 3,
+      content: `## Five checks before you pay
+
+Checking a store's return rules takes less than a minute and helps avoid costly surprises if an item doesn't fit or arrives damaged.
+
+### 1. Check when the return clock starts
+
+Confirm whether the return window counts from the **order date** or the **delivery date**, especially when shipping takes several days.
+
+### 2. Watch for category exceptions
+
+Electronics, appliances, mattresses, and clearance or final-sale items frequently carry shorter return windows than everyday clothing or home decor.
+
+### 3. Look for restocking or return label fees
+
+Large items such as furniture or specialized electronics may deduct return freight or restocking charges unless an item arrived defective.
+
+### 4. Verify third-party seller terms
+
+When buying from a marketplace listing, confirm whether returns are handled by the primary retailer or must be shipped directly back to the third-party seller.
+
+### 5. Keep original packaging until you decide
+
+Retain boxes, foam inserts, tags, and serial stickers until you confirm everything works as expected.`
+    }
+  ];
+
   const articleCount = db.prepare('SELECT COUNT(*) AS count FROM articles').get().count;
   let featuredComparisonId = null;
 
   if (articleCount === 0) {
-    const initialArticles = [
-      {
-        title: 'Amazon vs. Walmart',
-        slug: 'amazon-vs-walmart',
-        type: 'comparison',
-        excerpt: 'Delivery, returns, marketplace sellers, and membership options, side by side.',
-        store_id: storeMap.amazon || null,
-        secondary_store_id: storeMap.walmart || null,
-        card_color: '#0d2340',
-        card_label: 'Comparison',
-        read_time: 5,
-        rating: null,
-        verdict: 'Choose Amazon for fast delivery across a broad catalog and convenient drop-off options. Choose Walmart for groceries, everyday budgets, and local store pickup or returns.',
-        comparison_rows: [
-          { feature: 'Strength', storeAValue: 'Wide product selection and fast fulfillment', storeBValue: 'Low everyday prices and groceries', winner: '' },
-          { feature: 'Membership', storeAValue: 'Amazon Prime', storeBValue: 'Walmart+', winner: '' },
-          { feature: 'Physical Footprint', storeAValue: 'Drop-off partner locations', storeBValue: 'Physical stores across the US', winner: '' },
-          { feature: 'Marketplace Note', storeAValue: 'Check who ships and sells each listing', storeBValue: 'Filter third-party sellers when needed', winner: '' }
-        ],
-        meta_title: 'Amazon vs. Walmart: Delivery, Returns & Membership Compared',
-        meta_description: 'Side-by-side comparison of Amazon vs. Walmart covering selection, fulfillment, return rules, and memberships.',
-        show_on_home: 0,
-        is_featured_hero: 1,
-        sort_order: 1,
-        content: `## How Amazon and Walmart compare
-
-Both Amazon and Walmart cover everyday essentials, electronics, and household supplies, though each has different strengths depending on what you buy.
-
-### Everyday groceries vs. broad catalog
-
-Walmart is commonly used for weekly groceries and household basics alongside physical store pickup. Amazon shines when you want broad variety across electronics, accessories, and specialty items.
-
-### Watch out for third-party sellers
-
-Both platforms include independent marketplace sellers whose shipping speeds and return policies can differ from items sold directly by the store.
-
-[[cta:amazon|Check price at Amazon]]
-
-[[cta:walmart|Check price at Walmart]]`
-      },
-      {
-        title: 'Amazon overview: what to know before you order',
-        slug: 'amazon-review',
-        type: 'review',
-        excerpt: 'Fulfillment options, third-party sellers, returns, and membership basics.',
-        store_id: storeMap.amazon || null,
-        card_color: '#112847',
-        card_label: 'Amazon',
-        read_time: 4,
-        rating: null,
-        verdict: 'Check whether an item ships from and is sold by Amazon or a third-party seller before placing your order.',
-        meta_title: 'Amazon Overview: What to Know Before You Order',
-        meta_description: 'Key things to check before ordering from Amazon, including seller listings, Prime delivery, and return steps.',
-        show_on_home: 1,
-        sort_order: 1,
-        content: `## Ordering from Amazon
-
-Before checking out, confirm who sells and ships the product listed under the buy button. Items fulfilled by third-party sellers can have different return requirements.
-
-[[cta:amazon|Check price at Amazon]]`
-      },
-      {
-        title: 'Walmart overview: pickup, delivery and marketplace tips',
-        slug: 'walmart-review',
-        type: 'review',
-        excerpt: 'Everyday essentials, local store pickup, and seller checks.',
-        store_id: storeMap.walmart || null,
-        card_color: '#0d567e',
-        card_label: 'Walmart',
-        read_time: 4,
-        rating: null,
-        verdict: 'Use the retailer filter on Walmart.com when you want to view items sold directly by Walmart rather than outside marketplace sellers.',
-        meta_title: 'Walmart Overview: Pickup, Delivery & Marketplace Tips',
-        meta_description: 'What to know before shopping at Walmart online, including store pickup, Walmart+, and third-party seller checks.',
-        show_on_home: 1,
-        sort_order: 2,
-        content: `## Shopping at Walmart online
-
-Walmart combines online shipping with store pickup and local delivery options across thousands of US locations.
-
-[[cta:walmart|Check price at Walmart]]`
-      },
-      {
-        title: 'Target overview: store brands and pickup options',
-        slug: 'target-review',
-        type: 'review',
-        excerpt: 'Curated home and apparel labels, Target Circle 360, and Drive Up.',
-        store_id: storeMap.target || null,
-        card_color: '#8b1d2c',
-        card_label: 'Target',
-        read_time: 4,
-        rating: null,
-        verdict: 'Target is a strong fit when you prefer curated home and apparel brands paired with Drive Up curbside pickup.',
-        meta_title: 'Target Overview: Store Brands & Pickup Options',
-        meta_description: 'Overview of shopping at Target online, including its own home and clothing labels and Drive Up pickup.',
-        show_on_home: 1,
-        sort_order: 3,
-        content: `## Shopping at Target
-
-Target carries its own home and apparel brands alongside everyday essentials and Drive Up pickup options.
-
-[[cta:target|Check price at Target]]`
-      },
-      {
-        title: 'Best Buy overview: electronics and in-store support',
-        slug: 'best-buy-review',
-        type: 'review',
-        excerpt: 'TVs, laptops, appliances, physical stores, and Geek Squad services.',
-        store_id: storeMap['best-buy'] || null,
-        card_color: '#2a3c52',
-        card_label: 'Best Buy',
-        read_time: 4,
-        rating: null,
-        verdict: 'Best Buy makes sense when you want to see TVs or laptops in person, pick up locally, or use Geek Squad services.',
-        meta_title: 'Best Buy Overview: Electronics & In-Store Support',
-        meta_description: 'What to know before buying electronics at Best Buy, including store pickup, Geek Squad services, and return windows.',
-        show_on_home: 1,
-        sort_order: 4,
-        content: `## Buying tech at Best Buy
-
-With physical stores across the US, Best Buy allows buyers to compare displays in person, pick up orders locally, and access Geek Squad services.
-
-[[cta:best-buy|Check price at Best Buy]]`
-      },
-      {
-        title: 'How to spot fake reviews before you buy',
-        slug: 'how-to-spot-fake-reviews',
-        type: 'guide',
-        excerpt: 'Five quick checks that take a few minutes.',
-        card_color: '#0d6553',
-        card_label: 'Buying guide',
-        read_time: 4,
-        rating: null,
-        verdict: 'Checking review dates, product variants, and mid-tier reviews helps avoid misleading listings.',
-        meta_title: 'How to Spot Fake Reviews Before You Buy',
-        meta_description: 'Quick checks to spot mismatched product reviews, suspicious timing clusters, and generic feedback before ordering.',
-        show_on_home: 1,
-        sort_order: 1,
-        content: `## Quick checks before ordering
-
-1. Confirm the reviews match the exact product variant shown in the photos.
-2. Read mid-tier reviews for practical details about sizing, build, and trade-offs.
-3. Sort by most recent to spot unusual bursts of identical phrasing.`
-      },
-      {
-        title: 'Free shipping: what to check at checkout',
-        slug: 'free-shipping-checklist',
-        type: 'guide',
-        excerpt: 'Make sure shipping thresholds and totals actually work in your favor.',
-        card_color: '#0d6553',
-        card_label: 'Buying guide',
-        read_time: 3,
-        rating: null,
-        verdict: 'Compare final pre-tax totals across stores and watch for third-party seller shipping exclusions.',
-        meta_title: 'Free Shipping: What to Check at Checkout',
-        meta_description: 'How to compare delivered totals, check free shipping minimums, and watch for marketplace exclusions.',
-        show_on_home: 1,
-        sort_order: 2,
-        content: `## Before paying at checkout
-
-1. Compare the final delivered total rather than looking only at the item subtotal.
-2. Check whether third-party marketplace items are excluded from sitewide free shipping banners.
-3. Review outbound and return shipping rules together.`
-      },
-      {
-        title: 'Return policies: a checklist for online shoppers',
-        slug: 'return-policies-checklist',
-        type: 'guide',
-        excerpt: 'Know your options before you pay.',
-        card_color: '#0d6553',
-        card_label: 'Buying guide',
-        read_time: 4,
-        rating: null,
-        verdict: 'Check category exceptions, return shipping fees, and seller-specific rules before buying.',
-        meta_title: 'Return Policies: A Checklist for Online Shoppers',
-        meta_description: 'A practical checklist for checking return deadlines, electronics exceptions, and restocking rules.',
-        show_on_home: 1,
-        sort_order: 3,
-        content: `## Five checks before buying
-
-1. Check when the return window starts and ends.
-2. Look for shorter electronics or final-sale category exceptions.
-3. Confirm whether return shipping fees apply on oversized or large items.`
-      }
-    ];
-
-    for (const a of initialArticles) {
+    for (const a of enrichedStandardArticles) {
       const info = insertArticle.run(
         a.title, a.slug, a.type, a.excerpt, a.content, a.store_id || null, a.secondary_store_id || null,
         a.card_color, a.card_label, a.featured_image || '', 'LoopBuy', a.read_time || 4, a.rating ?? null,
@@ -590,6 +684,14 @@ With physical stores across the US, Best Buy allows buyers to compare displays i
   } else {
     const heroArt = db.prepare('SELECT id FROM articles WHERE is_featured_hero = 1 LIMIT 1').get();
     featuredComparisonId = heroArt ? heroArt.id : null;
+    // Upgrade older thin seeded stubs automatically if they are still short
+    for (const a of enrichedStandardArticles) {
+      const existing = db.prepare('SELECT id, content FROM articles WHERE slug = ?').get(a.slug);
+      if (existing && String(existing.content || '').length < 700) {
+        db.prepare('UPDATE articles SET content = ?, author = ?, updated_at = ? WHERE id = ?')
+          .run(a.content, 'LoopBuy', now, existing.id);
+      }
+    }
   }
 
   // Always ensure the 4 requested blog comparison posts exist and show on both Home & Blog List
@@ -773,27 +875,27 @@ Petco makes sense if you want grooming or training and like to shop in person.
     setImgStmt.run(imgPath, slug);
   }
 
-  // 6. Site Settings (dark palette defaults, zero invented contact email)
+  // 6. Site Settings (dark palette defaults, LoopBuy Blogs brand aligned with loopbuyblogs.com)
   const existingSite = getSetting('site');
   if (!existingSite) {
     setSetting('site', {
-      siteName: 'SmartStore Reviews',
-      brandPrimary: 'SmartStore',
-      brandSecondary: 'Reviews',
-      footerBrandName: 'Smart Store Reviews',
-      tagline: 'Clear reviews and comparisons of popular US stores, so you know what to expect before you buy.',
-      baseUrl: 'http://localhost:3000',
+      siteName: 'LoopBuy Blogs',
+      brandPrimary: 'LoopBuy',
+      brandSecondary: 'Blogs',
+      footerBrandName: 'LoopBuy Blogs',
+      tagline: 'Clear comparisons and buying guides for popular US stores, so you know what to expect before you buy.',
+      baseUrl: 'https://www.loopbuyblogs.com',
       pageBg: '#090e1a',
       cardBg: '#111a2e',
       disclosureEnabled: true,
-      disclosureText: 'Disclosure: we may earn a commission from links on this site, at no extra cost to you.',
+      disclosureText: 'Disclosure: This site may contain affiliate links. We may earn a commission at no extra cost to you.',
       disclosureBg: '#050912',
       disclosureTextColor: '#94a3b8',
       searchEnabled: true,
       searchPlaceholder: 'Search articles',
       heroHeadline: 'Shop with confidence.',
-      heroSubtitle: 'Clear reviews and comparisons of popular US stores, so you know what to expect before you buy.',
-      heroCtaText: 'Read store reviews',
+      heroSubtitle: 'Clear comparisons and buying guides for popular US stores, so you know what to expect before you buy.',
+      heroCtaText: 'Read store guides',
       heroCtaUrl: '/reviews',
       heroBg: '#0f1c33',
       heroCtaBg: '#f59e0b',
@@ -805,7 +907,7 @@ Petco makes sense if you want grooming or training and like to shop in person.
       heroFeaturedExcerptOverride: '',
       heroFeaturedBg: '#14223b',
       heroFeaturedAccentColor: '#f59e0b',
-      latestReviewsTitle: 'Latest reviews',
+      latestReviewsTitle: 'Store guides',
       latestReviewsLimit: 8,
       buyingGuidesTitle: 'Buying guides',
       buyingGuidesLimit: 6,
@@ -817,8 +919,8 @@ Petco makes sense if you want grooming or training and like to shop in person.
       blogSectionLimit: 8,
       footerBg: '#050912',
       footerNotice: 'Disclosure: This site may contain affiliate links. We may earn a commission at no extra cost to you.',
-      defaultMetaTitleSuffix: 'SmartStore Reviews',
-      defaultMetaDescription: 'Clear store comparisons and practical buying guides for online shoppers.',
+      defaultMetaTitleSuffix: 'LoopBuy Blogs',
+      defaultMetaDescription: 'Clear store comparisons and practical buying guides for online shoppers, published by LoopBuy.',
       customHeadHtml: '',
       skimlinksId: '315649X1804548',
       contactEmail: 'loopdailybuy@gmail.com',
@@ -845,6 +947,26 @@ Petco makes sense if you want grooming or training and like to shop in person.
       });
       changed = true;
     }
+    if (nextSite.siteName === 'SmartStore Reviews') {
+      nextSite.siteName = 'LoopBuy Blogs';
+      nextSite.brandPrimary = 'LoopBuy';
+      nextSite.brandSecondary = 'Blogs';
+      nextSite.footerBrandName = 'LoopBuy Blogs';
+      nextSite.defaultMetaTitleSuffix = 'LoopBuy Blogs';
+      changed = true;
+    }
+    if (!nextSite.baseUrl || nextSite.baseUrl.includes('localhost')) {
+      nextSite.baseUrl = 'https://www.loopbuyblogs.com';
+      changed = true;
+    }
+    if (nextSite.latestReviewsTitle === 'Latest reviews') {
+      nextSite.latestReviewsTitle = 'Store guides';
+      changed = true;
+    }
+    if (nextSite.heroCtaText === 'Read store reviews') {
+      nextSite.heroCtaText = 'Read store guides';
+      changed = true;
+    }
     if (!nextSite.contactEmail || nextSite.contactEmail === 'editorial@smartstorereviews.com') {
       nextSite.contactEmail = 'loopdailybuy@gmail.com';
       changed = true;
@@ -866,90 +988,138 @@ Petco makes sense if you want grooming or training and like to shop in person.
     }
   }
 
-  // 7. Static Pages (About, Affiliate Disclosure, Privacy Policy, Contact — no invented names/emails)
-  const pageCount = db.prepare('SELECT COUNT(*) AS count FROM pages').get().count;
-  if (pageCount === 0) {
-    const insertPage = db.prepare(`
-      INSERT INTO pages (slug, title, subtitle, content, meta_title, meta_description, is_system, is_published, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?)
-    `);
+  // 7. Compliance & Informational Pages (About, Affiliate Disclosure, Privacy Policy, Contact, Terms of Use)
+  const insertPage = db.prepare(`
+    INSERT INTO pages (slug, title, subtitle, content, meta_title, meta_description, is_system, is_published, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?)
+  `);
 
-    insertPage.run(
-      'about',
-      'About LoopBuy & SmartStore Reviews',
-      'Clear comparisons and practical shopping guides published by LoopBuy.',
-      `## About LoopBuy
+  const compliancePages = [
+    {
+      slug: 'about',
+      title: 'About LoopBuy Blogs',
+      subtitle: 'Clear store comparisons and practical shopping guides published by LoopBuy.',
+      meta_title: 'About LoopBuy Blogs — LoopBuy',
+      meta_description: 'About LoopBuy Blogs (loopbuyblogs.com), operated by LoopBuy, covering store comparisons and shopping checklists.',
+      content: `## About LoopBuy Blogs
 
-**SmartStore Reviews** is operated by **LoopBuy**. We publish plain-language store comparisons and buying guides designed to help shoppers compare retailers on selection, delivery options, memberships, and return considerations before buying.
+**LoopBuy Blogs** (` + '`https://www.loopbuyblogs.com`' + `) is owned and operated by **LoopBuy**. We publish plain-language retail comparisons and practical shopping guides to help everyday shoppers understand store strengths, memberships, pickup options, and return considerations before purchasing online.
 
-### How our content is organized
+### Editorial approach
 
-- **Store comparisons:** Side-by-side overviews showing where different retailers fit best.
-- **Buying guides:** Practical checklists covering shipping totals, return windows, and marketplace seller checks.
-- **Official store links:** Direct outbound links to store websites so you can check current prices and policies directly on the retailer's site.
+- **Side-by-side store comparisons:** Clear breakdowns comparing everyday stores, electronics retailers, furniture brands, and pet supply stores.
+- **Shopping checklists:** Practical tips on inspecting product variations, understanding shipping thresholds, checking marketplace sellers, and verifying return policies.
+- **Direct store access:** Outbound links point to official store websites so readers can confirm current prices, stock, and exact checkout terms directly with the retailer.
 
-### Transparency & contact
+### Editorial independence & monetization
 
-Some outbound links on this site may be affiliate links, meaning LoopBuy may earn a commission from qualifying purchases at no extra cost to you. Questions or corrections can be sent to [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or via our [Contact](/contact) page.`,
-      'About LoopBuy — SmartStore Reviews',
-      'About LoopBuy and how SmartStore Reviews organizes store comparisons and buying guides.',
-      now
-    );
+LoopBuy Blogs participates in affiliate marketing programs and publisher monetization networks such as Skimlinks. This means we may earn a commission when readers click outbound store links and make qualifying purchases, at no additional cost to the reader. Affiliate relationships never guarantee positive placement or override factual trade-offs.
 
-    insertPage.run(
-      'affiliate-disclosure',
-      'Affiliate Disclosure',
-      'How outbound store links and commissions work for LoopBuy.',
-      `## Affiliate disclosure
+### Contact LoopBuy
 
-This website is operated by **LoopBuy** and may contain affiliate links. We may earn a commission at no extra cost to you if you click a store link and make a qualifying purchase.
+Questions, content corrections, or business inquiries can be sent to [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or through our [Contact](/contact) page.`
+    },
+    {
+      slug: 'affiliate-disclosure',
+      title: 'Affiliate Disclosure',
+      subtitle: 'How outbound store links and affiliate commissions work on LoopBuy Blogs.',
+      meta_title: 'Affiliate Disclosure — LoopBuy Blogs',
+      meta_description: 'FTC affiliate disclosure for LoopBuy Blogs operated by LoopBuy.',
+      content: `## Affiliate & monetization disclosure
 
-### What this means for readers
+**LoopBuy Blogs** (` + '`https://www.loopbuyblogs.com`' + `), operated by **LoopBuy**, contains affiliate links and uses affiliate monetization technology (including Skimlinks and direct merchant affiliate programs). We may earn a commission at no extra cost to you when you click links to partner stores and complete a qualifying purchase.
 
-- **Same price for you:** Using a link on this site does not increase the price you pay at the store.
-- **Official retailer checkouts:** All purchases, shipping, and returns happen directly on the retailer's own website under their terms.
-- **Independent comparisons:** We highlight trade-offs, marketplace seller cautions, and policy details to help you choose what fits your needs.
+### What this means for you
 
-If you have questions about our affiliate partnerships, contact **LoopBuy** at [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com).`,
-      'Affiliate Disclosure — LoopBuy',
-      'Affiliate disclosure for LoopBuy explaining how outbound store links and commissions work.',
-      now
-    );
+- **No extra cost:** Clicking an outbound link on LoopBuy Blogs does not increase the price you pay at any store.
+- **Direct retailer transactions:** All purchases, shipping, customer support, warranties, and returns are handled directly by the respective merchant under their terms and policies.
+- **Transparent editorial notes:** Every post includes a clear affiliate disclosure notice at the top of the article, and we regularly highlight marketplace seller cautions and return rules to help shoppers make informed decisions.
 
-    insertPage.run(
-      'privacy-policy',
-      'Privacy Policy',
-      'How LoopBuy handles visitor inquiries and basic site data.',
-      `## Information we collect
+For affiliate partnership or compliance questions, please contact **LoopBuy** at [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com).`
+    },
+    {
+      slug: 'privacy-policy',
+      title: 'Privacy Policy',
+      subtitle: 'How LoopBuy collects, uses, and protects visitor information on LoopBuy Blogs.',
+      meta_title: 'Privacy Policy — LoopBuy Blogs',
+      meta_description: 'Privacy Policy for LoopBuy Blogs explaining cookies, Skimlinks affiliate tracking, contact inquiries, and user rights.',
+      content: `## Privacy Policy for LoopBuy Blogs
 
-**LoopBuy** (operator of SmartStore Reviews) collects only the minimum information required to operate this website and respond to messages you choose to send.
+This Privacy Policy describes how **LoopBuy** ("we," "us," or "our") handles information collected on **LoopBuy Blogs** (` + '`https://www.loopbuyblogs.com`' + `).
 
-### 1. Contact messages & email signups
+### 1. Information you voluntarily provide
 
-If you submit a message through our Contact page or email [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com), we store your name, email address, subject, and message so we can reply to your inquiry. We do not sell or rent email addresses to third parties.
+When you submit a message through our [Contact](/contact) page or email us at [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com), we collect your name, email address, subject, and message solely to respond to your inquiry or feedback. We do not sell, rent, or trade your email address or contact information to third parties.
 
-### 2. Outbound store links
+### 2. Affiliate links, cookies, and third-party tracking
 
-When you click an outbound store link (\`/go/...\`), we may log aggregate click counts and basic technical metadata (such as the referring article) before redirecting you to the store's website. External stores maintain their own privacy policies and cookies once you visit their sites.
+LoopBuy Blogs uses affiliate monetization scripts (including **Skimlinks**) and outbound store links. When you visit our site or click an outbound retailer link, third-party affiliate networks and partner stores may place cookies or use similar tracking technologies in your browser to attribute qualifying referrals. These external services operate under their own privacy policies once you click through to a merchant website.
 
-### 3. Questions or removal requests
+You can manage or disable cookies through your browser settings at any time.
 
-You can email [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or use our [Contact](/contact) page at any time to ask questions about your inquiry data or request deletion.`,
-      'Privacy Policy — LoopBuy',
-      'Privacy policy for LoopBuy covering contact inquiries, outbound links, and cookies.',
-      now
-    );
+### 3. Basic operational logs
 
-    insertPage.run(
-      'contact',
-      'Contact LoopBuy',
-      'Have a question, correction, or partnership inquiry? Reach out to LoopBuy below.',
-      `## Get in touch
+When you click store links or submit forms, basic non-sensitive technical metadata (such as referring article slug and timestamp) may be logged to measure site usage and keep links working properly.
 
-**LoopBuy** welcomes reader feedback, store policy corrections, and partnership inquiries. Send a message using the form below or email us directly.`,
-      'Contact LoopBuy — SmartStore Reviews',
-      'Contact LoopBuy with feedback, corrections, or store inquiries.',
-      now
-    );
+### 4. Your privacy rights & contact
+
+Depending on your jurisdiction (including GDPR/CCPA rights where applicable), you may request access to, correction of, or deletion of any personal inquiry data you have submitted. Contact **LoopBuy** at [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com) or via our [Contact](/contact) page.`
+    },
+    {
+      slug: 'contact',
+      title: 'Contact LoopBuy',
+      subtitle: 'Reach out to LoopBuy for reader questions, corrections, or affiliate inquiries.',
+      meta_title: 'Contact LoopBuy — LoopBuy Blogs',
+      meta_description: 'Contact LoopBuy via loopdailybuy@gmail.com or our contact form.',
+      content: `## Get in touch with LoopBuy
+
+We welcome reader feedback, store policy updates, editorial corrections, and affiliate partnership inquiries. Use the contact form below or email **LoopBuy** directly at [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com).`
+    },
+    {
+      slug: 'terms',
+      title: 'Terms of Use',
+      subtitle: 'Terms governing your use of LoopBuy Blogs.',
+      meta_title: 'Terms of Use — LoopBuy Blogs',
+      meta_description: 'Terms of Use for LoopBuy Blogs operated by LoopBuy.',
+      content: `## Terms of Use
+
+By accessing **LoopBuy Blogs** (` + '`https://www.loopbuyblogs.com`' + `), operated by **LoopBuy**, you agree to these Terms of Use.
+
+### 1. Informational purpose
+
+All store comparisons, overviews, and buying guides on this website are provided for general informational purposes only. Product availability, prices, shipping thresholds, membership perks, and return windows change frequently—always verify final details directly on the retailer's website before purchasing.
+
+### 2. Third-party websites
+
+LoopBuy Blogs links to independent third-party retail websites. We are not responsible for the products, checkout processes, shipping fulfillment, or privacy practices of external merchants.
+
+### 3. Contact
+
+For questions regarding these terms, contact **LoopBuy** at [loopdailybuy@gmail.com](mailto:loopdailybuy@gmail.com).`
+    }
+  ];
+
+  for (const pg of compliancePages) {
+    const existingPage = db.prepare('SELECT id, content, meta_title FROM pages WHERE slug = ?').get(pg.slug);
+    if (!existingPage) {
+      insertPage.run(
+        pg.slug,
+        pg.title,
+        pg.subtitle,
+        pg.content,
+        pg.meta_title,
+        pg.meta_description,
+        now
+      );
+    } else if (
+      (String(existingPage.content || '').includes('SmartStore Reviews') || String(existingPage.meta_title || '').includes('SmartStore Reviews')) &&
+      !String(existingPage.meta_title || '').includes('LoopBuy Blogs')
+    ) {
+      db.prepare(`
+        UPDATE pages
+        SET title = ?, subtitle = ?, content = ?, meta_title = ?, meta_description = ?, updated_at = ?
+        WHERE id = ?
+      `).run(pg.title, pg.subtitle, pg.content, pg.meta_title, pg.meta_description, now, existingPage.id);
+    }
   }
 }

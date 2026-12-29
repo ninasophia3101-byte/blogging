@@ -82,16 +82,23 @@ export function renderLayout({
   navItems,
   footerLinks,
   activePath = '/',
+  canonicalUrl = '',
+  ogType = 'website',
+  ogImage = '/images/hero-shopping.jpg',
+  schemaJson = null,
   searchQuery = '',
   pageTitle = '',
   metaDescription = '',
   bodyHtml = ''
 }) {
   const title = pageTitle
-    ? `${pageTitle} — ${site.defaultMetaTitleSuffix || site.siteName}`
-    : `${site.siteName} — ${site.heroHeadline || 'Reviews & Buying Guides'}`;
+    ? `${pageTitle} — ${site.defaultMetaTitleSuffix || site.siteName || 'LoopBuy Blogs'}`
+    : `${site.siteName || 'LoopBuy Blogs'} — ${site.heroHeadline || 'Store Comparisons & Buying Guides'}`;
 
   const description = metaDescription || site.defaultMetaDescription || site.tagline || '';
+  const baseOrigin = String(site.baseUrl || 'https://www.loopbuyblogs.com').replace(/\/+$/, '');
+  const resolvedCanonical = canonicalUrl || `${baseOrigin}${activePath === '/' ? '/' : activePath}`;
+  const resolvedOgImage = ogImage.startsWith('http') ? ogImage : `${baseOrigin}${ogImage}`;
 
   const visibleNav = (navItems || [])
     .filter((n) => n.visible !== false)
@@ -152,11 +159,21 @@ export function renderLayout({
     .map((item) => `<a href="${escapeHtml(sanitizeUrl(item.url, '/'))}">${escapeHtml(item.label)}</a>`)
     .join('');
 
-  const brandPrimary = site.brandPrimary ?? 'SmartStore';
-  const brandSecondary = site.brandSecondary ?? 'Reviews';
+  const brandPrimary = site.brandPrimary ?? 'LoopBuy';
+  const brandSecondary = site.brandSecondary ?? 'Blogs';
 
   const pageBg = safeColor(site.pageBg, '#090e1a');
   const cardBg = safeColor(site.cardBg, '#111a2e');
+
+  const defaultSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'LoopBuy',
+    alternateName: site.siteName || 'LoopBuy Blogs',
+    url: baseOrigin,
+    email: site.contactEmail || 'loopdailybuy@gmail.com'
+  };
+  const jsonLdBlock = JSON.stringify(schemaJson || defaultSchema).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -165,11 +182,24 @@ export function renderLayout({
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="${escapeHtml(resolvedCanonical)}" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta property="og:site_name" content="${escapeHtml(site.siteName || 'LoopBuy Blogs')}" />
+  <meta property="og:type" content="${escapeHtml(ogType)}" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(description)}" />
+  <meta property="og:url" content="${escapeHtml(resolvedCanonical)}" />
+  <meta property="og:image" content="${escapeHtml(resolvedOgImage)}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtml(title)}" />
+  <meta name="twitter:description" content="${escapeHtml(description)}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
   <style>:root { --bg-page: ${pageBg}; --bg-card: ${cardBg}; }</style>
+  <script type="application/ld+json">${jsonLdBlock}</script>
   ${site.customHeadHtml || ''}
 </head>
 <body>
@@ -198,11 +228,12 @@ export function renderLayout({
 
   <footer class="site-footer" style="--footer-bg: ${safeColor(site.footerBg, '#050912')}">
     <div class="container">
-      <div class="footer-brand">${escapeHtml(site.footerBrandName || site.siteName || 'Smart Store Reviews')}</div>
+      <div class="footer-brand">${escapeHtml(site.footerBrandName || site.siteName || 'LoopBuy Blogs')}</div>
       <div class="footer-links">
         ${footerLinksHtml}
       </div>
       ${site.footerNotice ? `<p class="footer-notice">${escapeHtml(site.footerNotice)}</p>` : ''}
+      <p class="footer-copyright">&copy; ${new Date().getFullYear()} LoopBuy. Independent store comparisons &amp; shopping guides.${site.contactEmail ? ` Contact: <a href="mailto:${escapeHtml(site.contactEmail)}">${escapeHtml(site.contactEmail)}</a>` : ''}</p>
     </div>
   </footer>
   <script>

@@ -35,6 +35,10 @@ app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(uploadsDir));
 
+app.get('/favicon.ico', (req, res) => {
+  res.type('image/svg+xml').sendFile(path.join(__dirname, 'public', 'favicon.svg'));
+});
+
 function getSiteBundle() {
   return {
     site: getSetting('site', {}),
@@ -434,12 +438,14 @@ app.get('/store/:slug', (req, res) => {
     ORDER BY a.sort_order ASC, a.id DESC
   `).all(store.id, store.id);
 
+  const baseOrigin = getResolvedBaseUrl(req, site);
   res.send(renderLayout({
     site,
     navItems,
     footerLinks,
-    activePath: '/reviews',
-    pageTitle: `${store.name} Store Profile & Review`,
+    activePath: `/store/${store.slug}`,
+    canonicalUrl: `${baseOrigin}/store/${store.slug}`,
+    pageTitle: `${store.name} Store Profile`,
     metaDescription: store.tagline,
     bodyHtml: renderStoreDetailPage({ store, articles })
   }));
@@ -485,11 +491,39 @@ app.get('/article/:slug', (req, res) => {
     blog: '/blog'
   };
 
+  const baseOrigin = getResolvedBaseUrl(req, site);
+  const articleUrl = `${baseOrigin}/article/${article.slug}`;
+  const ogImage = article.featured_image || '/images/hero-shopping.jpg';
+  const articleSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: article.meta_title || article.title,
+    description: article.meta_description || article.excerpt,
+    image: ogImage.startsWith('http') ? ogImage : `${baseOrigin}${ogImage}`,
+    author: {
+      '@type': 'Organization',
+      name: 'LoopBuy',
+      url: baseOrigin
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: site.siteName || 'LoopBuy Blogs',
+      url: baseOrigin
+    },
+    datePublished: article.published_at || article.created_at,
+    dateModified: article.updated_at || article.published_at,
+    mainEntityOfPage: articleUrl
+  };
+
   res.send(renderLayout({
     site,
     navItems,
     footerLinks,
     activePath: activeMap[article.type] || '/',
+    canonicalUrl: articleUrl,
+    ogType: 'article',
+    ogImage,
+    schemaJson: articleSchema,
     pageTitle: article.meta_title || article.title,
     metaDescription: article.meta_description || article.excerpt,
     bodyHtml: renderArticlePage({ article, store, secondaryStore, relatedArticles })
@@ -531,7 +565,7 @@ app.get('/search', (req, res) => {
 });
 
 // System & Custom Pages
-app.get(['/about', '/affiliate-disclosure', '/privacy-policy', '/contact'], (req, res) => {
+app.get(['/about', '/affiliate-disclosure', '/privacy-policy', '/contact', '/terms'], (req, res) => {
   const slug = req.path.slice(1);
   const { site, navItems, footerLinks } = getSiteBundle();
   const page = db.prepare('SELECT * FROM pages WHERE slug = ? AND is_published = 1').get(slug);

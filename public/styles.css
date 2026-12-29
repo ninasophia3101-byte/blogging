@@ -1359,6 +1359,17 @@ main.site-main {
   color: #64748b;
 }
 
+.footer-copyright {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.footer-copyright a {
+  color: #94a3b8;
+  text-decoration: underline;
+}
+
 .article-shell-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 295px;
